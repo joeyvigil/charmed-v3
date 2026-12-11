@@ -2,7 +2,9 @@ import { Link, Navigate, NavLink, Outlet, Route, Routes, ScrollRestoration, useL
 import { post } from "./api";
 import { useLive } from "./live";
 import { Messages } from "./pages/Messages";
+import { Account, Goodbye } from "./pages/Account";
 import { Admin } from "./pages/Admin";
+import { Reset } from "./pages/Reset";
 import { EditProfile } from "./pages/EditProfile";
 import { MyProfile, PersonProfile } from "./pages/ProfilePage";
 import { People } from "./pages/People";
@@ -16,11 +18,14 @@ export function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="verify" element={<Verify />} />
+        <Route path="reset" element={<Reset />} />
+        <Route path="goodbye" element={<Goodbye />} />
         {me ? (
           <>
             <Route index element={<People />} />
             <Route path="me" element={<MyProfile />} />
             <Route path="me/edit" element={<EditProfile />} />
+            <Route path="account" element={<Account />} />
             <Route path="messages" element={<Messages />} />
             <Route path="messages/:id" element={<Messages />} />
             {me.admin && <Route path="admin" element={<Admin />} />}

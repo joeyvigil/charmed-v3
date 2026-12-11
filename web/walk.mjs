@@ -37,7 +37,8 @@ const see = (text, p = page) => p.waitForFunction((t) => document.body.innerText
 async function fill(label, value, p = page) {
   await p.locator(`::-p-aria(${label})`).fill(value);
 }
-const confirmLink = () => docker("logs", "--tail", "60", "app").match(/http\S+\/verify#\w+/g).at(-1);
+const link = (kind) => docker("logs", "--tail", "60", "app").match(new RegExp(`http\\S+/${kind}#\\w+`, "g")).at(-1);
+const confirmLink = () => link("verify");
 async function look(name) {
   for (const [size, width, height] of [["wide", 1280, 800], ["phone", 390, 844]]) {
     await page.setViewport({ width, height });
@@ -185,7 +186,8 @@ try {
     await fill("Write a message", "Friday works", other);
     await button("Send", other).click();
     await see("Friday works");
-    if (await page.$(".badge")) throw new Error("a message you're looking at still counts as unread");
+    // A message you're looking at doesn't count as unread.
+    await page.waitForFunction(() => !document.querySelector(".badge"), { timeout: 3000 });
     await page.waitForFunction(() => !document.querySelector(".convo.unread"));
     await look("messages");
   });
@@ -219,6 +221,9 @@ try {
   });
   await step("log out and back in", async () => {
     await button("Profile").click();
+    await button("Account").click();
+    await see(email);
+    await look("account");
     await button("Log out").click();
     await see("Welcome back");
     await fill("Email", email);
@@ -228,6 +233,33 @@ try {
     await fill("Password", "correct horse");
     await page.locator("form .primary").click();
     await page.waitForSelector(".people");
+  });
+  await step("forgot password", async () => {
+    await button("Profile").click();
+    await button("Account").click();
+    await button("Log out").click();
+    await button("Forgot your password?").click();
+    await fill("Email", email);
+    await button("Send the link").click();
+    await see("we sent it a link");
+    await page.goto(link("reset"));
+    await fill("New password (8 characters or more)", "a new password");
+    await button("Save and log in").click();
+    await page.waitForSelector(".people");
+  });
+  await step("delete the account", async () => {
+    await page.goto(`${SITE}/account`);
+    await fill("Your password", "wrong password");
+    await button("Delete my account").click();
+    await see("isn't your current password");
+    await fill("Your password", "a new password");
+    await button("Delete my account").click();
+    await see("Your account is deleted");
+    await page.goto(`${SITE}/login`);
+    await fill("Email", email);
+    await fill("Password", "a new password");
+    await page.locator("form .primary").click();
+    await see("don't match");
   });
 } catch (e) {
   console.log("failed");

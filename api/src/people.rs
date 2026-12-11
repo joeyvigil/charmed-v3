@@ -57,6 +57,7 @@ pub struct Me {
     #[serde(flatten)]
     profile: Profile,
     interested_in: Vec<String>,
+    email: String,
     /// Can review reports.
     admin: bool,
 }
@@ -89,13 +90,14 @@ macro_rules! profiles {
 pub async fn me(State(app): State<App>, Member(id): Member) -> Result<Json<Me>> {
     let mut profile = find(&app, id, id).await?;
     let interested_in = std::mem::take(&mut profile.interested_in);
-    let admin = sqlx::query_scalar("select is_admin from users where id = $1")
+    let (email, admin) = sqlx::query_as("select email, is_admin from users where id = $1")
         .bind(id)
         .fetch_one(&app.db)
         .await?;
     Ok(Json(Me {
         profile,
         interested_in,
+        email,
         admin,
     }))
 }

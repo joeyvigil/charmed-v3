@@ -182,9 +182,9 @@ async fn sign_up_confirm_and_log_in(db: PgPool) {
         !me.body.to_string().contains("1995"),
         "the birthdate stays private"
     );
-    assert!(
-        !me.body.to_string().contains("example.com"),
-        "the email stays private"
+    assert_eq!(
+        me.body["email"], "sam@example.com",
+        "only you see your address"
     );
 
     let res = site
@@ -454,6 +454,10 @@ async fn viewing_people(db: PgPool) {
         "you aren't in your own list"
     );
     let res = site.get(&format!("/people/{id}"), &sam).await;
+    assert!(
+        !res.body.to_string().contains("example.com"),
+        "nobody else sees your email"
+    );
     assert_eq!(
         res.body["shelf"]["games"],
         json!(["Catan", "Hades"]),
@@ -1557,4 +1561,250 @@ async fn admins_can_remove_a_photo(db: PgPool) {
     );
     assert_eq!(site.get("/me", &sam).await.body["photos"], json!([]));
     assert_eq!(site.files(), 0, "the files are gone right away");
+}
+
+fn reset_token(site: &Site) -> String {
+    let mail = site.app.mailer.sent().pop().expect("an email was sent");
+    let (_, rest) = mail
+        .body
+        .split_once("/reset#")
+        .expect("it has a reset link");
+    rest.split_whitespace().next().unwrap().to_owned()
+}
+
+#[sqlx::test]
+async fn forgetting_a_password(db: PgPool) {
+    let site = Site::new(db);
+    let old = site.member("sam").await;
+    let other_device = site
+        .post("/auth/login", login("sam", "correct horse"))
+        .await;
+    let other_device = session(&other_device);
+
+    let before = site.app.mailer.sent().len();
+    let res = site
+        .post("/auth/forgot", json!({ "email": "nobody@example.com" }))
+        .await;
+    assert_eq!(
+        (res.status, site.app.mailer.sent().len()),
+        (StatusCode::ACCEPTED, before),
+        "no account, no email"
+    );
+    let res = site
+        .post("/auth/forgot", json!({ "email": " Sam@Example.com " }))
+        .await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "the same answer");
+    let first = reset_token(&site);
+    site.post("/auth/forgot", json!({ "email": "sam@example.com" }))
+        .await;
+    let token = reset_token(&site);
+
+    let reset = |token: &str, password: &str| {
+        site.post(
+            "/auth/reset",
+            json!({ "token": token, "password": password }),
+        )
+    };
+    assert_eq!(
+        reset(&first, "new password").await.status,
+        StatusCode::GONE,
+        "only the newest link works"
+    );
+    assert_eq!(
+        reset(&token, "short").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let res = reset(&token, "new password").await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let fresh = session(&res);
+    assert_eq!(
+        site.get("/me", &fresh).await.status,
+        StatusCode::OK,
+        "logged in"
+    );
+    for cookie in [&old, &other_device] {
+        assert_eq!(
+            site.get("/me", cookie).await.status,
+            StatusCode::UNAUTHORIZED,
+            "logged out everywhere else"
+        );
+    }
+    assert_eq!(
+        reset(&token, "another one").await.status,
+        StatusCode::GONE,
+        "links work once"
+    );
+    assert_eq!(
+        site.post("/auth/login", login("sam", "correct horse"))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        site.post("/auth/login", login("sam", "new password"))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+
+    site.post("/auth/forgot", json!({ "email": "sam@example.com" }))
+        .await;
+    let token = reset_token(&site);
+    sqlx::query("update reset_tokens set expires_at = now() - interval '1 second'")
+        .execute(&site.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        reset(&token, "new password").await.status,
+        StatusCode::GONE,
+        "an hour at most"
+    );
+}
+
+#[sqlx::test]
+async fn a_reset_link_also_confirms_the_email(db: PgPool) {
+    let site = Site::new(db);
+    site.post("/auth/signup", form("sam")).await;
+    site.post("/auth/forgot", json!({ "email": "sam@example.com" }))
+        .await;
+    let res = site
+        .post(
+            "/auth/reset",
+            json!({ "token": reset_token(&site), "password": "new password" }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        site.post("/auth/login", login("sam", "new password"))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+}
+
+#[sqlx::test]
+async fn changing_a_password(db: PgPool) {
+    let site = Site::new(db);
+    let here = site.member("sam").await;
+    let elsewhere = session(
+        &site
+            .post("/auth/login", login("sam", "correct horse"))
+            .await,
+    );
+    assert_eq!(
+        site.get("/me", &here).await.body["email"],
+        "sam@example.com",
+        "you see your own address"
+    );
+    let change = |current: &str, new: &str| {
+        site.put(
+            "/me/password",
+            &here,
+            json!({ "current": current, "new": new }),
+        )
+    };
+    let res = change("wrong one", "new password").await;
+    assert_eq!(
+        (res.status, &res.body["message"]),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            &json!("That isn't your current password.")
+        )
+    );
+    assert_eq!(
+        change("correct horse", "short").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        change("correct horse", "new password").await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        site.get("/me", &here).await.status,
+        StatusCode::OK,
+        "still logged in here"
+    );
+    assert_eq!(
+        site.get("/me", &elsewhere).await.status,
+        StatusCode::UNAUTHORIZED,
+        "but nowhere else"
+    );
+    assert_eq!(
+        site.post("/auth/login", login("sam", "new password"))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+}
+
+#[sqlx::test]
+async fn deleting_an_account(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let (sam_id, ana_id) = (id_of(&site, &sam).await, id_of(&site, &ana).await);
+    site.upload(
+        &sam,
+        "image/png",
+        picture(300, 300, image::ImageFormat::Png),
+    )
+    .await;
+    say(&site, &sam, &ana_id, "Hi").await;
+    site.send(
+        "POST",
+        &format!("/people/{ana_id}/report"),
+        Some(&sam),
+        Some(json!({ "reason": "Fake profile" })),
+    )
+    .await;
+    let goodbye = |password: &str| {
+        site.send(
+            "POST",
+            "/me/delete",
+            Some(&sam),
+            Some(json!({ "password": password })),
+        )
+    };
+
+    assert_eq!(
+        goodbye("wrong one").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(site.files(), 2, "nothing happened");
+    let res = goodbye("correct horse").await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let cookie = res.cookie.unwrap_or_default();
+    assert!(
+        cookie.starts_with("session=;") && cookie.contains("Max-Age=0"),
+        "the cookie is cleared: {cookie}"
+    );
+
+    assert_eq!(site.files(), 0, "photos are gone right away");
+    assert_eq!(site.get("/me", &sam).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        site.get(&format!("/people/{sam_id}"), &ana).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        site.get("/messages", &ana).await.body,
+        json!([]),
+        "the conversation is gone for both"
+    );
+    assert_eq!(
+        site.post("/auth/login", login("sam", "correct horse"))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let left: i64 = sqlx::query_scalar("select count(*) from reports where reporter is null")
+        .fetch_one(&site.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 1, "their report stays, without them");
+    let res = site.post("/auth/signup", form("sam")).await;
+    assert_eq!(
+        res.status,
+        StatusCode::ACCEPTED,
+        "the address can join again"
+    );
 }

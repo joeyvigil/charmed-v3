@@ -1,5 +1,4 @@
 import { type CSSProperties, type ReactNode, useState } from "react";
-import { LogOut } from "../App";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { messageOf, post, type Profile, photoUrl } from "../api";
 import { goalText, KINDS, list, loveText, playText, spines, themeOf, whereText } from "../profile";
@@ -16,7 +15,7 @@ function MyLinks() {
     <span className="links">
       {me.admin && <Link to="/admin">Admin</Link>}
       <Link to="/me/edit">Edit profile</Link>
-      <LogOut />
+      <Link to="/account">Account</Link>
     </span>
   );
 }

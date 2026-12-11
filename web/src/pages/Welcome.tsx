@@ -6,6 +6,7 @@ import { useSession } from "../session";
 
 export function Welcome({ mode }: { mode: "signup" | "login" }) {
   const [sentTo, setSentTo] = useState("");
+  const [forgot, setForgot] = useState(false);
   return (
     <main className="welcome">
       <title>{mode === "signup" ? "Charmed: dating for people who play games" : "Log in | Charmed"}</title>
@@ -16,7 +17,7 @@ export function Welcome({ mode }: { mode: "signup" | "login" }) {
           <Display />
         </div>
         <div className="card">
-          {sentTo ? <Sent email={sentTo} /> : mode === "signup" ? <SignUp onSent={setSentTo} /> : <LogIn onSent={setSentTo} />}
+          {sentTo ? <Sent email={sentTo} /> : mode === "signup" ? <SignUp onSent={setSentTo} /> : forgot ? <Forgot onBack={() => setForgot(false)} /> : <LogIn onSent={setSentTo} onForgot={() => setForgot(true)} />}
         </div>
       </div>
     </main>
@@ -75,7 +76,7 @@ function SignUp({ onSent }: { onSent: (email: string) => void }) {
   );
 }
 
-function LogIn({ onSent }: { onSent: (email: string) => void }) {
+function LogIn({ onSent, onForgot }: { onSent: (email: string) => void; onForgot: () => void }) {
   const { refresh } = useSession();
   const { error, busy, submit } = useForm(async (data) => {
     try {
@@ -94,7 +95,36 @@ function LogIn({ onSent }: { onSent: (email: string) => void }) {
       <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
       {error && <p className="problem" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
+      <p className="small"><button type="button" className="text" onClick={onForgot}>Forgot your password?</button></p>
       <p className="small">New here? <Link to="/">Create an account</Link></p>
+    </form>
+  );
+}
+
+function Forgot({ onBack }: { onBack: () => void }) {
+  const [sentTo, setSentTo] = useState("");
+  const { error, busy, submit } = useForm(async (data) => {
+    await post("/auth/forgot", data);
+    setSentTo(data.email ?? "");
+  });
+  if (sentTo) {
+    return (
+      <div className="sent">
+        <h2>Check your email</h2>
+        <p>If there's an account for <b>{sentTo}</b>, we sent it a link to choose a new password. It works for one hour.</p>
+        {import.meta.env.DEV && <p className="small">Development: the email is printed where the API is running.</p>}
+        <button type="button" className="text" onClick={onBack}>Back to logging in</button>
+      </div>
+    );
+  }
+  return (
+    <form onSubmit={submit}>
+      <h2>Forgot your password?</h2>
+      <p>Enter your email and we'll send you a link to choose a new one.</p>
+      <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+      {error && <p className="problem" role="alert">{error}</p>}
+      <button className="primary" disabled={busy}>{busy ? "Sending…" : "Send the link"}</button>
+      <button type="button" className="text" onClick={onBack}>Back to logging in</button>
     </form>
   );
 }

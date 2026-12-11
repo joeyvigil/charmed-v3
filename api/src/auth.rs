@@ -51,7 +51,7 @@ impl FromRequestParts<App> for Member {
     type Rejection = Error;
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self> {
         let jar = CookieJar::from_headers(&parts.headers);
-        let token = jar.get(COOKIE).ok_or(Error::LoggedOut)?.value();
+        let token = session_token(&jar).ok_or(Error::LoggedOut)?;
         sqlx::query_scalar(
             "select s.user_id from sessions s join users u on u.id = s.user_id and u.suspended_at is null
              where s.token_hash = $1 and s.expires_at > now()",
@@ -235,11 +235,18 @@ pub async fn logout(State(app): State<App>, jar: CookieJar) -> Result<(CookieJar
             .execute(&app.db)
             .await?;
     }
-    let jar = jar.remove(Cookie::build(COOKIE).path("/"));
-    Ok((jar, StatusCode::NO_CONTENT))
+    Ok((end_session_cookie(jar), StatusCode::NO_CONTENT))
 }
 
-async fn start_session(app: &App, jar: CookieJar, user: Uuid) -> Result<CookieJar> {
+pub fn session_token(jar: &CookieJar) -> Option<&str> {
+    jar.get(COOKIE).map(|c| c.value())
+}
+
+pub fn end_session_cookie(jar: CookieJar) -> CookieJar {
+    jar.remove(Cookie::build(COOKIE).path("/"))
+}
+
+pub async fn start_session(app: &App, jar: CookieJar, user: Uuid) -> Result<CookieJar> {
     let token = new_token()?;
     sqlx::query("insert into sessions (token_hash, user_id, expires_at) values ($1, $2, $3)")
         .bind(hash_token(&token))
@@ -294,7 +301,7 @@ fn send_link(app: &App, to: String, token: &str) {
     });
 }
 
-fn clean_email(email: &str) -> Result<String> {
+pub fn clean_email(email: &str) -> Result<String> {
     let email = email.trim().to_lowercase();
     let good = email.len() <= 254
         && !email.chars().any(|c| c.is_whitespace() || c.is_control())
@@ -313,7 +320,7 @@ fn clean_email(email: &str) -> Result<String> {
     }
 }
 
-fn check_new_password(password: &str) -> Result<()> {
+pub fn check_new_password(password: &str) -> Result<()> {
     match password.chars().count() {
         0..8 => Err(Error::invalid(
             "Use at least 8 characters for your password.",
@@ -334,7 +341,7 @@ fn is_adult(birthdate: NaiveDate) -> bool {
             .is_some_and(|eighteen| eighteen <= today)
 }
 
-async fn hash_password(app: &App, password: String) -> Result<String> {
+pub async fn hash_password(app: &App, password: String) -> Result<String> {
     let _turn = app.hashing.acquire().await?;
     tokio::task::spawn_blocking(move || {
         Argon2::default()
@@ -345,7 +352,7 @@ async fn hash_password(app: &App, password: String) -> Result<String> {
     .await?
 }
 
-async fn password_matches(app: &App, password: String, hash: String) -> Result<bool> {
+pub async fn password_matches(app: &App, password: String, hash: String) -> Result<bool> {
     let _turn = app.hashing.acquire().await?;
     Ok(tokio::task::spawn_blocking(move || {
         PasswordHash::new(&hash).is_ok_and(|h| {
@@ -358,12 +365,12 @@ async fn password_matches(app: &App, password: String, hash: String) -> Result<b
 }
 
 /// 256 random bits as text.
-fn new_token() -> Result<String> {
+pub fn new_token() -> Result<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| Error::Internal(anyhow::anyhow!("randomness: {e}")))?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn hash_token(token: &str) -> Vec<u8> {
+pub fn hash_token(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }

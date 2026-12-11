@@ -1,3 +1,4 @@
+mod account;
 mod admin;
 mod auth;
 mod config;
@@ -58,6 +59,7 @@ impl App {
         for sql in [
             "delete from sessions where expires_at < now()",
             "delete from email_tokens where expires_at < now()",
+            "delete from reset_tokens where expires_at < now()",
         ] {
             sqlx::query(sql).execute(&self.db).await?;
         }
@@ -85,6 +87,10 @@ pub fn router(app: App) -> Router {
         .route("/auth/verify", post(auth::verify))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
+        .route("/auth/forgot", post(account::forgot))
+        .route("/auth/reset", post(account::reset))
+        .route("/me/password", put(account::change_password))
+        .route("/me/delete", post(account::delete))
         .route("/me", get(people::me).put(people::save))
         .route(
             "/me/photos",

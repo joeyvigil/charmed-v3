@@ -187,6 +187,14 @@ textarea { height: auto; padding-block: 12px; line-height: 1.5; resize: vertical
 .quote b { flex: 1; }
 .quote .text { align-self: center; }
 
+/* Account */
+.account { display: flex; flex-direction: column; gap: 32px; max-width: 640px; padding-block: 28px 56px; }
+.account h1 { font-size: 40px; }
+.account section { display: flex; flex-direction: column; gap: 10px; }
+.account form, .narrow { display: flex; flex-direction: column; gap: 14px; max-width: 420px; }
+.narrow { width: 100%; }
+.danger { padding: 20px; border-radius: 20px; background: #ffe3ea; }
+
 /* Admin */
 .admin { display: flex; flex-direction: column; gap: 20px; padding-block: 28px 56px; }
 .admin h1 { font-size: 40px; }

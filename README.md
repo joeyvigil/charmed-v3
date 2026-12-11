@@ -11,8 +11,9 @@ profile, and say hi. This is the third version, rebuilt to run on one small serv
 
 **Working now:** sign up, confirm your email, log in, set up your profile with photos, search for people with filters and distance,
 message each other (first messages go to Requests), report and block.
-Admins review reports at `/admin`.
-**Next:** forgot password, delete account and the legal pages.
+Admins review reports at `/admin`. Forgot password, change password and delete account work (emails are printed to
+the log for now).
+**Next:** the terms, privacy and safety pages, then real email.
 
 ## Run it
 
