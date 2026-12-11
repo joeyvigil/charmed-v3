@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Fills the development database with the made-up people from the mock-ups. Safe to run again.
+
+    docker compose up -d db && (cd api && cargo run)   # the API creates the tables
+    dev/seed.py
+
+Nobody can log in as them: they have no password. Never run this on the real site.
+"""
+import subprocess, sys
+
+P = [
+ ("rosa", "Rosa", 30, "Woman", "Chicago, IL", ["Dating"], ["Switch", "Tabletop"], "Rosé Pine Dawn", "Pastry chef, so my evenings start at 3 p.m. I play Overcooked to relax, which tells you a lot. I'll bring dessert if you bring a board game.", "Want someday", "Open to kids", "Sometimes", ["Baking", "Board games", "Live music"], ["Mario Kart", "Overcooked", "Catan"], ["Ratatouille", "Paddington 2", "Chef"], ["The Bear", "Fleabag"], ["Kitchen Confidential", "Circe", "Beach Read"]),
+ ("marcus", "Marcus", 33, "Man", "Evanston, IL", ["Dating", "Friends"], ["PC", "Tabletop"], "Kanagawa", "I've run the same D&D campaign for six years and the party still hasn't found the actual villain. Librarian by day.", "Cat", "Not sure", "Never", ["Reading", "Painting minis", "Coffee"], ["D&D", "Baldur's Gate 3", "Hades"], ["The Princess Bride", "Dune", "Arrival"], ["Severance", "Twin Peaks"], ["The Hobbit", "Piranesi", "Mort"]),
+ ("maya", "Maya", 29, "Woman", "Milwaukee, WI", ["Dating", "Someone to play with"], ["PC", "Switch", "Tabletop"], "Everforest", "Nurse, plant person, and owner of a cat who thinks the keyboard is a bed. I want someone to share a farm with: in Stardew first, then we'll see. I will trade you sheep for brick.", "Cat", "Want kids", "Sometimes", ["Houseplants", "Hiking", "Thrifting", "Baking"], ["Stardew Valley", "Catan", "Hades", "Overcooked", "Mario Kart"], ["Spirited Away", "Arrival", "Moonstruck"], ["Derry Girls", "Fleabag", "The Good Place"], ["Circe", "Project Hail Mary", "Braiding Sweetgrass"]),
+ ("theo", "Theo", 34, "Man", "Indianapolis, IN", ["Friends", "Someone to play with"], ["PlayStation", "PC"], "Nord", "New dad energy without the kid: in bed by midnight, very into soup. Looking for a calm Apex squad that laughs when we lose.", "Dog", "Open to kids", "Sober", ["Cooking", "Running"], ["Apex Legends", "Hades"], ["Heat", "Paddington 2", "The Thing"], ["The Wire", "Ted Lasso"], ["Dune", "Salt Fat Acid Heat"]),
+ ("priya", "Priya", 26, "Woman", "Columbus, OH", ["Dating"], ["PC"], "Gruvbox", "Grad student on my third Baldur's Gate playthrough and my first thesis draft. Guess which is going better.", "No pets", "Not sure", "Sometimes", ["Reading", "Climbing", "Karaoke"], ["Baldur's Gate 3", "Stardew Valley", "D&D"], ["Arrival", "Parasite", "Clueless"], ["Succession", "Arcane", "Derry Girls"], ["Babel", "Piranesi", "The Secret History"]),
+ ("devon", "Devon", 31, "Man", "Atlanta, GA", ["Someone to play with", "Dating"], ["Xbox", "PC"], "Retro 82", "Sound engineer, so yes, my mic is good. I call out everything and I never rage quit.", "Dog", "Want kids", "Sometimes", ["Making music", "Live music", "Cooking"], ["Apex Legends", "Mario Kart", "Hades"], ["Whiplash", "Mad Max: Fury Road"], ["Atlanta", "Arcane"], ["Dilla Time"]),
+ ("kai", "Kai", 28, "Nonbinary", "Denver, CO", ["Friends", "Dating"], ["Switch", "PC"], "Catppuccin Latte", "I draw comics and grow pumpkins, both on screen and off. Best friend material, possibly more.", "Other pets", "Don't want kids", "Never", ["Drawing", "Gardening", "Cosplay"], ["Stardew Valley", "Overcooked", "Mario Kart"], ["Howl's Moving Castle", "Nope", "Coraline"], ["Adventure Time", "Arcane"], ["Nimona", "The Hobbit"]),
+ ("june", "June", 25, "Woman", "Seattle, WA", ["Friends", "Someone to play with"], ["PC", "Tabletop"], "Tokyo Night", "I collect board games faster than I can find people to play them with. Help me with this problem.", "Cat", "Open to kids", "Never", ["Board games", "Photography", "Hiking"], ["Catan", "Stardew Valley", "Baldur's Gate 3"], ["Knives Out", "Clue", "Spirited Away"], ["Survivor", "The Good Place"], ["Project Hail Mary", "Emma", "The Westing Game"]),
+]
+
+def q(s): return "'" + s.replace("'", "''") + "'"
+def arr(xs): return "array[" + ",".join(map(q, xs)) + "]::text[]"
+
+sql = ["do $$ begin if current_database() <> 'charmed_dev' then raise exception 'not the development database'; end if; end $$;",
+       "begin;", "delete from users where email like '%@sample.invalid';"]
+for (key, name, age, gender, city, goals, platforms, theme, bio, pets, kids, drinking, hobbies, *shelf) in P:
+    mail = q(key + "@sample.invalid")
+    sql.append(f"insert into users (email, password_hash, email_verified_at) values ({mail}, 'none', now());")
+    sql.append("insert into profiles (user_id, name, birthdate, gender, city, looking_for, platforms, theme, bio, pets, kids, drinking, hobbies) "
+               f"select id, {q(name)}, current_date - interval '{age} years 100 days', {q(gender)}, {q(city)}, {arr(goals)}, {arr(platforms)}, {q(theme)}, {q(bio)}, {q(pets)}, {q(kids)}, {q(drinking)}, {arr(hobbies)} from users where email = {mail};")
+    for kind, titles in zip(["games", "movies", "shows", "books"], shelf):
+        for i, t in enumerate(titles, 1):
+            sql.append(f"insert into shelf_items select id, '{kind}', {i}, {q(t)} from users where email = {mail};")
+sql.append("commit;")
+run = subprocess.run(["docker", "compose", "exec", "-T", "db", "psql", "-q", "-v", "ON_ERROR_STOP=1", "-U", "charmed", "charmed_dev"],
+                     input="\n".join(sql), text=True, cwd=sys.path[0] + "/..")
+print(f"Added {len(P)} sample people." if run.returncode == 0 else "Nothing was added.")
+sys.exit(run.returncode)

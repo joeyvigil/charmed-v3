@@ -1,0 +1,111 @@
+:root {
+  --ink: #2d1b2e;
+  --pink: #ff4f81;
+  --soft-ink: #6b5a6a;
+  --display: "Gabarito", "Figtree Variable", system-ui, sans-serif;
+  color: var(--ink);
+  background: #fff;
+  font: 16px/1.5 "Figtree Variable", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; overflow-wrap: break-word; }
+#root { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+main { flex: 1; }
+h1, h2 { margin: 0; font-family: var(--display); font-weight: 800; line-height: 1.1; }
+h2 { font-size: 24px; }
+p, ul, dl, dd { margin: 0; }
+ul { padding: 0; list-style: none; }
+a { color: inherit; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
+.wrap { width: 100%; max-width: 1200px; margin-inline: auto; padding-inline: clamp(16px, 3.4vw, 40px); }
+.small { color: var(--soft-ink); font-size: 14px; }
+.problem { padding: 10px 14px; border-radius: 12px; background: #ffe3ea; font-weight: 600; }
+.primary {
+  display: inline-block; min-height: 52px; padding: 12px 24px; border: 0; border-radius: 14px;
+  background: var(--ink); color: #fff; font-size: 18px; font-weight: 700; text-align: center; text-decoration: none;
+}
+.primary:disabled { opacity: 0.7; cursor: default; }
+.text { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 600; text-decoration: underline; }
+.notice { width: 100%; max-width: 640px; margin-inline: auto; padding: 64px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.notice h1 { font-size: 36px; }
+
+/* Header */
+.top { background: var(--ink); color: #fff; }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block: 10px; }
+.logo { display: flex; align-items: center; gap: 8px; min-height: 44px; font: 800 24px/1 var(--display); text-decoration: none; }
+.top nav { display: flex; gap: 4px; }
+.top nav :is(a, button) {
+  display: flex; align-items: center; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px;
+  background: none; color: #fff; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.top nav :is(.active, :hover) { background: #5a4159; }
+.top :focus-visible { outline-color: #fff; }
+
+/* Sign up and log in */
+.welcome { display: flex; align-items: center; background: var(--pink); }
+.welcome .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 40px 72px; padding-block: 48px; }
+.pitch { flex: 1 1 380px; min-width: 0; }
+.pitch h1 { font-size: clamp(34px, 6vw, 72px); line-height: 1; }
+.pitch p { max-width: 460px; margin: 16px 0 32px; font-size: 20px; line-height: 1.45; }
+.display { display: flex; align-items: flex-end; gap: 6px; height: 222px; padding: 0 12px; border-bottom: 10px solid var(--ink); overflow: hidden; }
+.display .spine { flex: 1 1 48px; max-width: 64px; }
+.card { flex: 0 1 420px; min-width: 0; padding: 28px; border-radius: 24px; background: #fff; }
+.card form, .sent { display: flex; flex-direction: column; gap: 14px; }
+.card h2 { font-size: 26px; }
+label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+input {
+  width: 100%; height: 48px; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px;
+  background: #fff; color: var(--ink); font: 500 16px "Figtree Variable", system-ui, sans-serif;
+}
+
+/* People */
+.people { padding-block: 28px 56px; }
+.people h1 { margin-bottom: 20px; font-size: clamp(32px, 4vw, 46px); }
+.people ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(150px, 22%), 1fr)); gap: 32px 20px; }
+.people li a { display: flex; flex-direction: column; font-size: 15px; line-height: 1.4; text-decoration: none; }
+.people b { margin-top: 10px; font: 800 20px/1.2 var(--display); }
+.people .soft { color: var(--soft-ink); }
+.people .goal { margin-top: 4px; font-weight: 600; }
+.photo { display: flex; align-items: center; justify-content: center; font-family: var(--display); font-weight: 800; line-height: 1; }
+.people .photo { aspect-ratio: 1; border-radius: 18px; font-size: 88px; }
+
+/* Profile. The colors come from the theme its owner picked. */
+.profile { --band-height: 330px; color: var(--fg); background: linear-gradient(var(--band) 0 var(--band-height), var(--bg) var(--band-height)); }
+.profile .wrap { padding-block: 12px 56px; }
+.above { display: flex; align-items: center; min-height: 44px; margin-bottom: 8px; color: var(--on-band); font-weight: 600; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; gap: 28px 56px; }
+.profile .photo { aspect-ratio: 5 / 6; border-radius: 24px; background: var(--bg); color: var(--fg); font-size: 200px; box-shadow: 0 14px 40px rgb(45 27 46 / 0.22); }
+.about { display: flex; flex-direction: column; gap: 28px; }
+.intro { display: flex; flex-direction: column; justify-content: center; gap: 12px; min-height: 250px; color: var(--on-band); font-size: 18px; }
+.intro h1 { font-size: clamp(44px, 6vw, 64px); line-height: 1; }
+.bio { max-width: 620px; font-size: 19px; white-space: pre-line; }
+.about h2 { margin-bottom: 10px; }
+.shared { font-weight: 600; }
+.shelf { display: flex; flex-wrap: wrap; gap: 20px 16px; }
+.shelf > div { flex: 1 1 auto; }
+.shelf ul { display: flex; align-items: flex-end; gap: 4px; min-height: 214px; padding: 0 6px; border-bottom: 10px solid var(--fg); }
+.shelf span { display: block; margin-top: 6px; color: var(--soft); font-weight: 600; }
+.spine {
+  flex: none; width: 48px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 5px 5px 0 0;
+  font-family: var(--display); font-weight: 800; line-height: 1; white-space: nowrap; writing-mode: vertical-rl;
+}
+.tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.tags li { padding: 7px 14px; border-radius: 10px; background: var(--band); color: var(--on-band); font-weight: 600; }
+.profile dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px 24px; }
+.profile dt { color: var(--soft); font-size: 14px; }
+.profile dd { font-weight: 600; }
+
+@media (max-width: 760px) {
+  .logo span { display: none; }
+  .top nav :is(a, button) { padding: 0 11px; }
+  .welcome .wrap { gap: 18px; padding-block: 20px; }
+  .pitch, .card { flex-basis: 100%; }
+  .pitch p { margin: 10px 0 0; font-size: 17px; }
+  .display { display: none; }
+  .card { padding: 20px; }
+  .people ul { gap: 24px 14px; }
+  .profile { --band-height: 260px; }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .intro { min-height: 0; color: var(--fg); }
+}

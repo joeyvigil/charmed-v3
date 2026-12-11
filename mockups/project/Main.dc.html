@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Charmed search</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gabarito:wght@600;800&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div ref="{{rootRef}}" style="height: {{rootH}}; min-height: {{rootMin}}; overflow-y: {{rootFlow}}; overflow-x: clip; box-sizing: border-box; display: flex; flex-direction: column; background: #ffffff; color: #2d1b2e; font-family: Figtree, system-ui, sans-serif; font-size: 16px; line-height: 1.5">
+
+<header style="flex: none; background: #2d1b2e; color: #ffffff">
+<div style="max-width: 1200px; margin: 0 auto; padding: 10px {{gutter}}; display: flex; align-items: center; gap: 8px">
+<svg aria-hidden="true" width="30" height="30" viewBox="0 0 100 100" style="flex: none"><path fill="#ff4f81" d="M50 88 C46 88 8 60 8 34 C8 19 19 9 32 9 C41 9 47 14 50 22 C53 14 59 9 68 9 C81 9 92 19 92 34 C92 60 54 88 50 88 Z"></path><path fill="#ffffff" d="M27 34h9v-9h9v9h9v9h-9v9h-9v-9h-9z"></path><circle cx="66" cy="32" r="5.5" fill="#ffffff"></circle><circle cx="75" cy="44" r="5.5" fill="#ffffff"></circle></svg>
+<sc-if value="{{wide}}" hint-placeholder-val="{{ true }}"><span style="font-family: Gabarito, Figtree, sans-serif; font-weight: 800; font-size: 24px; line-height: 1">Charmed</span></sc-if>
+<sc-if value="{{signedIn}}" hint-placeholder-val="{{ true }}">
+<nav aria-label="Main" style="margin-left: auto; display: flex; gap: 4px">
+<button type="button" onClick="{{goSearch}}" style="min-height: 44px; padding: 0 {{navPad}}; border: 0; border-radius: 10px; background: {{navSearchBg}}; color: #ffffff; font: 600 16px Figtree, sans-serif; cursor: pointer">Search</button>
+<button type="button" onClick="{{goChat}}" style="min-height: 44px; padding: 0 {{navPad}}; border: 0; border-radius: 10px; background: {{navChatBg}}; color: #ffffff; font: 600 16px Figtree, sans-serif; cursor: pointer; display: flex; align-items: center; gap: 8px">Messages<sc-if value="{{hasUnread}}" hint-placeholder-val="{{ true }}"><span style="min-width: 22px; box-sizing: border-box; padding: 2px 6px; border-radius: 11px; background: #ff4f81; color: #2d1b2e; font-size: 13px; line-height: 18px; font-weight: 700; text-align: center">{{unreadCount}}</span></sc-if></button>
+<button type="button" onClick="{{goEdit}}" style="min-height: 44px; padding: 0 {{navPad}}; border: 0; border-radius: 10px; background: {{navEditBg}}; color: #ffffff; font: 600 16px Figtree, sans-serif; cursor: pointer">{{navEditLabel}}</button>
+</nav>
+</sc-if>
+<sc-if value="{{isAuth}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{switchAuth}}" style="margin-left: auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: #5a4159; color: #ffffff; font: 600 16px Figtree, sans-serif; cursor: pointer">{{switchLabel}}</button></sc-if>
+</div>
+</header>
+
+<sc-if value="{{toast}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="flex: none; background: #ffc94d">
+<div style="max-width: 1200px; margin: 0 auto; padding: 6px {{gutter}}; min-height: 56px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 16px">
+<span style="font-weight: 600">{{toastText}}</span>
+<sc-if value="{{canUndo}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{undoBlock}}" style="min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: #2d1b2e; font: 700 16px Figtree, sans-serif; text-decoration: underline; cursor: pointer">Undo</button></sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isAuth}}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1 0 auto; background: #ff4f81; display: flex; align-items: center">
+<div style="width: 100%; max-width: 1200px; margin: 0 auto; padding: {{authPad}} {{gutter}}; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: {{authGap}}">
+<div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<h1 style="margin: 0; font: 800 {{authH1}}/1 Gabarito, Figtree, sans-serif">Find your player two</h1>
+<sc-if value="{{wide}}" hint-placeholder-val="{{ true }}"><p style="margin: 0 0 16px; max-width: 460px; font-size: 20px; line-height: 1.45">Meet people who love the games you love. Go on a date, make a friend, or find someone to play with tonight.</p></sc-if>
+<div aria-hidden="true" style="height: {{picH}}; display: flex; align-items: flex-end; gap: 8px; padding: 0 12px; border-bottom: 10px solid #2d1b2e">
+<img src="/_blob/3c9d8a65a358d86efd86471e4eab3649" alt="" style="flex: 1 1 0; min-width: 0; height: 96%; display: block; border-radius: 14px 14px 0 0; object-fit: cover; object-position: 50% 25%">
+<sc-if value="{{wide}}" hint-placeholder-val="{{ true }}"><div style="flex: none; width: 44px; height: 64%; box-sizing: border-box; border-radius: 5px 5px 0 0; background: #8fc46a; color: #2d1b2e; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; white-space: nowrap; font: 800 17px/1 Gabarito, Figtree, sans-serif">Stardew Valley</div><div style="flex: none; width: 44px; height: 54%; box-sizing: border-box; border-radius: 5px 5px 0 0; background: #f2b33d; color: #2d1b2e; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; white-space: nowrap; font: 800 17px/1 Gabarito, Figtree, sans-serif">Catan</div></sc-if>
+<img src="/_blob/78f8615653cbf03fc87cfdf5c8c6b23d" alt="" style="flex: 1 1 0; min-width: 0; height: 84%; display: block; border-radius: 14px 14px 0 0; object-fit: cover; object-position: 50% 25%">
+<sc-if value="{{wide}}" hint-placeholder-val="{{ true }}"><div style="flex: none; width: 44px; height: 60%; box-sizing: border-box; border-radius: 5px 5px 0 0; background: #7d3148; color: #ffffff; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; white-space: nowrap; font: 800 17px/1 Gabarito, Figtree, sans-serif">Hades</div></sc-if>
+<img src="/_blob/9d12d195aa8cfe6e91bdd37449b41e6b" alt="" style="flex: 1 1 0; min-width: 0; height: 92%; display: block; border-radius: 14px 14px 0 0; object-fit: cover; object-position: 50% 25%">
+</div>
+</div>
+<div style="flex: {{authFlex}}; min-width: 0; box-sizing: border-box; padding: {{authCard}}; border-radius: 24px; background: #ffffff; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font: 800 26px/1.15 Gabarito, Figtree, sans-serif">{{authTitle}}</h2>
+<sc-if value="{{isSent}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; overflow-wrap: anywhere">We sent a link to <b>{{acctEmail}}</b>. Open it to confirm your address, then set up your profile.</p>
+<button type="button" onClick="{{openLink}}" style="min-height: 52px; border: 0; border-radius: 14px; background: #2d1b2e; color: #ffffff; font: 700 18px Figtree, sans-serif; cursor: pointer">Open the link</button>
+<p style="margin: 0; color: #6b5a6a; font-size: 14px">In this mock-up, the button stands in for the link in the email.</p>
+<button type="button" onClick="{{resend}}" style="align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: transparent; color: #2d1b2e; font: 600 16px Figtree, sans-serif; text-decoration: underline; cursor: pointer">Send it again</button>
+</sc-if>
+<sc-if value="{{isSignup}}" hint-placeholder-val="{{ true }}"><label style="display: flex; flex-direction: column; gap: 4px; font-weight: 600">First name
+<input id="a-name" type="text" autocomplete="given-name" value="{{acctName}}" onChange="{{setAcctName}}" onKeyDown="{{authKey}}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"></label></sc-if>
+<sc-if value="{{askEmail}}" hint-placeholder-val="{{ true }}"><label style="display: flex; flex-direction: column; gap: 4px; font-weight: 600">Email
+<input id="a-email" type="email" autocomplete="email" value="{{acctEmail}}" onChange="{{setAcctEmail}}" onKeyDown="{{authKey}}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"></label></sc-if>
+<sc-if value="{{askPass}}" hint-placeholder-val="{{ true }}"><label style="display: flex; flex-direction: column; gap: 4px; font-weight: 600">{{passLabel}}
+<input id="a-pass" type="password" autocomplete="{{passAuto}}" value="{{acctPass}}" onChange="{{setAcctPass}}" onKeyDown="{{authKey}}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"></label></sc-if>
+<sc-if value="{{isSignup}}" hint-placeholder-val="{{ true }}"><label style="display: flex; flex-direction: column; gap: 4px; font-weight: 600">Birthday
+<input id="a-birth" type="date" autocomplete="bday" value="{{acctBirth}}" onChange="{{setAcctBirth}}" onKeyDown="{{authKey}}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"></label></sc-if>
+<sc-if value="{{authErr}}" hint-placeholder-val="{{ false }}"><p role="alert" style="margin: 0; padding: 10px 14px; border-radius: 12px; background: #ffe3ea; font-weight: 600">{{authErr}}</p></sc-if>
+<sc-if value="{{authInfo}}" hint-placeholder-val="{{ false }}"><p role="status" style="margin: 0; padding: 10px 14px; border-radius: 12px; background: #fff0c7; font-weight: 600">{{authInfo}}</p></sc-if>
+<sc-if value="{{askEmail}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{submitAuth}}" style="margin-top: 4px; min-height: 52px; border: 0; border-radius: 14px; background: #2d1b2e; color: #ffffff; font: 700 18px Figtree, sans-serif; cursor: pointer">{{authAction}}</button></sc-if>
+<sc-if value="{{isSignup}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; color: #6b5a6a; font-size: 14px">You must be 18 or older. Others see your age, never your birthday. By joining, you agree to the terms and privacy policy.</p></sc-if>
+<sc-if value="{{isLogin}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{forgot}}" style="align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: transparent; color: #2d1b2e; font: 600 16px Figtree, sans-serif; text-decoration: underline; cursor: pointer">Forgot your password?</button></sc-if>
+</div>
+</div>
+</main>
+</sc-if>
+
+<sc-if value="{{isSearch}}" hint-placeholder-val="{{ true }}">
+<section style="flex: none; background: #ff4f81">
+<div style="max-width: 1200px; margin: 0 auto; padding: {{bandPad}} {{gutter}}; display: flex; flex-direction: column; gap: 18px">
+<h1 style="margin: 0; font: 800 {{h1}}/1.05 Gabarito, Figtree, sans-serif">Find your player two</h1>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<input id="q" type="search" aria-label="Search by name, place, game or hobby" placeholder="Name, place, game or hobby" value="{{q}}" onChange="{{setQ}}" style="flex: 1 1 200px; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif">
+<sc-if value="{{narrow}}" hint-placeholder-val="{{ false }}"><button type="button" aria-expanded="{{filtersOpen}}" onClick="{{toggleFilters}}" style="height: 48px; padding: 0 16px; border: 0; border-radius: 12px; background: #2d1b2e; color: #ffffff; font: 600 16px Figtree, sans-serif; cursor: pointer">{{filterLabel}}</button></sc-if>
+<sc-if value="{{showFilters}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<label style="height: 48px; box-sizing: border-box; padding: 0 6px 0 16px; border-radius: 12px; background: #ffffff; display: flex; align-items: center; gap: 6px; font-weight: 600">Show
+<select id="show" value="{{show}}" onChange="{{setShow}}" style="height: 44px; border: 0; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"><option value="any">Everyone</option><option value="Woman">Women</option><option value="Man">Men</option><option value="Nonbinary">Nonbinary people</option></select></label>
+<label style="height: 48px; box-sizing: border-box; padding: 0 6px 0 16px; border-radius: 12px; background: #ffffff; display: flex; align-items: center; gap: 6px; font-weight: 600">Within
+<select id="dist" value="{{dist}}" onChange="{{setDist}}" style="height: 44px; border: 0; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"><option value="25">25 miles</option><option value="100">100 miles</option><option value="500">500 miles</option><option value="any">Anywhere</option></select></label>
+<label style="height: 48px; box-sizing: border-box; padding: 0 6px 0 16px; border-radius: 12px; background: #ffffff; display: flex; align-items: center; gap: 6px; font-weight: 600">Plays on
+<select id="platform" value="{{platform}}" onChange="{{setPlatform}}" style="height: 44px; border: 0; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"><option value="any">Anything</option><option value="PC">PC</option><option value="Switch">Switch</option><option value="PlayStation">PlayStation</option><option value="Xbox">Xbox</option><option value="Tabletop">Tabletop</option></select></label>
+<div style="height: 48px; box-sizing: border-box; padding: 0 16px; border-radius: 12px; background: #ffffff; display: flex; align-items: center; gap: 8px; font-weight: 600">Age
+<input id="min" type="number" min="18" max="99" aria-label="Youngest age" value="{{min}}" onChange="{{setMin}}" style="width: 52px; height: 44px; box-sizing: border-box; border: 0; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif">to
+<input id="max" type="number" min="18" max="99" aria-label="Oldest age" value="{{max}}" onChange="{{setMax}}" style="width: 52px; height: 44px; box-sizing: border-box; border: 0; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"></div>
+</div>
+</sc-if>
+</div>
+<sc-if value="{{showFilters}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div role="group" aria-label="Looking for" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<span style="font-weight: 700; margin-right: 4px">Looking for</span>
+<sc-for list="{{goalChips}}" as="g" hint-placeholder-count="4"><button type="button" aria-pressed="{{g.on}}" onClick="{{g.pick}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: {{g.bg}}; color: {{g.fg}}; font: 600 16px Figtree, sans-serif; cursor: pointer">{{g.label}}</button></sc-for>
+</div>
+<div role="group" aria-label="Games" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<span style="font-weight: 700; margin-right: 4px">Plays</span>
+<sc-for list="{{gameChips}}" as="g" hint-placeholder-count="8"><button type="button" aria-pressed="{{g.on}}" onClick="{{g.pick}}" style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: {{g.bg}}; color: {{g.fg}}; font: 600 16px Figtree, sans-serif; cursor: pointer">{{g.label}}</button></sc-for>
+</div>
+</div>
+</sc-if>
+</div>
+</section>
+
+<main style="width: 100%; max-width: 1200px; margin: 0 auto; padding: 24px {{gutter}} 48px; box-sizing: border-box">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 16px">
+<h2 aria-live="polite" style="margin: 0; font: 800 22px/1.2 Gabarito, Figtree, sans-serif">{{countText}}</h2>
+<span style="color: #6b5a6a; font-size: 14px">Sample people. Distances are from Chicago.</span>
+</div>
+<sc-if value="{{noResults}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 40px 24px; border-radius: 20px; background: #ffe3ea; display: flex; flex-direction: column; align-items: flex-start; gap: 12px">
+<p style="margin: 0; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">Nobody matches all of that yet</p>
+<p style="margin: 0; max-width: 520px">Try searching anywhere. Plenty of people here are happy to play online first.</p>
+<button type="button" onClick="{{clearFilters}}" style="min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: #2d1b2e; color: #ffffff; font: 600 16px Figtree, sans-serif; cursor: pointer">Clear filters</button>
+</div>
+</sc-if>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(max(150px, 22%), 1fr)); gap: {{cardGap}}">
+<sc-for list="{{results}}" as="p" hint-placeholder-count="8">
+<button type="button" onClick="{{p.view}}" style="display: flex; flex-direction: column; padding: 0; border: 0; background: transparent; color: #2d1b2e; text-align: left; font: 400 15px/1.4 Figtree, sans-serif; cursor: pointer">
+<span style="display: block; position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 18px; overflow: hidden; background: {{p.tint}}"><img src="{{p.img}}" alt="{{p.alt}}" style="width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 30%"><sc-if value="{{p.online}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: 8px; background: #2d1b2e; color: #ffffff; font-size: 13px; font-weight: 600">Online now</span></sc-if></span>
+<span style="margin-top: 10px; font: 800 20px/1.2 Gabarito, Figtree, sans-serif">{{p.name}}, {{p.age}}</span>
+<span style="color: #6b5a6a">{{p.where}}</span>
+<span style="margin-top: 4px; font-weight: 600">{{p.goalText}}</span>
+<span>{{p.playText}}</span>
+</button>
+</sc-for>
+</div>
+</main>
+</sc-if>
+
+<sc-if value="{{isProfile}}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1 0 auto; color: {{who.t.fg}}; background: linear-gradient({{who.t.band}} 0 {{tintH}}, {{who.t.bg}} {{tintH}})">
+<div style="max-width: 1200px; margin: 0 auto; padding: 12px {{gutter}} 56px; box-sizing: border-box">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; color: {{who.t.onBand}}">
+<button type="button" onClick="{{goBack}}" style="min-height: 44px; padding: 0 8px 0 0; border: 0; background: transparent; color: {{who.t.onBand}}; font: 600 16px Figtree, sans-serif; cursor: pointer; display: flex; align-items: center; gap: 6px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 L6 10 L12 16"></path></svg>{{backLabel}}</button>
+<sc-if value="{{isMe}}" hint-placeholder-val="{{ false }}"><span style="font-weight: 600">How others see you</span></sc-if>
+<sc-if value="{{notMe}}" hint-placeholder-val="{{ true }}">
+<div style="position: relative">
+<button type="button" aria-expanded="{{menu}}" onClick="{{toggleMenu}}" style="min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: {{who.t.onBand}}; font: 600 16px Figtree, sans-serif; cursor: pointer">Report or block</button>
+<sc-if value="{{menu}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; z-index: 2; right: 0; top: 48px; width: 290px; box-sizing: border-box; padding: 16px; border-radius: 16px; background: #ffffff; color: #2d1b2e; box-shadow: 0 12px 40px rgba(45, 27, 46, 0.28); display: flex; flex-direction: column; gap: 6px">
+<sc-if value="{{reporting}}" hint-placeholder-val="{{ true }}">
+<span style="font-weight: 700">What's wrong with this profile?</span>
+<sc-for list="{{reasons}}" as="r" hint-placeholder-count="5"><button type="button" onClick="{{r.pick}}" style="min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: #f6eff3; color: #2d1b2e; font: 500 16px Figtree, sans-serif; text-align: left; cursor: pointer">{{r.label}}</button></sc-for>
+</sc-if>
+<sc-if value="{{reported}}" hint-placeholder-val="{{ false }}"><span style="font-weight: 600">Thanks for telling us. We'll review this profile, and {{who.name}} won't know who reported it.</span></sc-if>
+<button type="button" onClick="{{blockWho}}" style="margin-top: 6px; min-height: 44px; border: 0; border-radius: 10px; background: #2d1b2e; color: #ffffff; font: 600 16px Figtree, sans-serif; cursor: pointer">Block {{who.name}}</button>
+</div>
+</sc-if>
+</div>
+</sc-if>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 28px {{colGap}}">
+<div style="flex: 1 1 320px; max-width: {{photoMax}}; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="position: relative; width: 100%; aspect-ratio: 5 / 6; border-radius: 24px; overflow: hidden; background: #2d1b2e; box-shadow: 0 14px 40px rgba(45, 27, 46, 0.22)">
+<sc-if value="{{bigPhoto}}" hint-placeholder-val="{{ true }}"><img src="{{bigPhoto}}" alt="{{bigAlt}}" style="width: 100%; height: 100%; display: block; object-fit: cover"></sc-if>
+<sc-if value="{{noPhoto}}" hint-placeholder-val="{{ false }}"><span style="height: 100%; display: flex; align-items: center; justify-content: center; color: #ffffff; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">No photo yet</span></sc-if>
+<sc-if value="{{notMe}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{askPhoto}}" style="position: absolute; right: 14px; bottom: 14px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 600 16px Figtree, sans-serif; cursor: pointer">Ask about this photo</button></sc-if>
+</div>
+<p style="margin: 0; min-height: 24px; color: {{who.t.soft}}">{{caption}}</p>
+<sc-if value="{{manyPhotos}}" hint-placeholder-val="{{ true }}">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{thumbs}}" as="t" hint-placeholder-count="4"><button type="button" aria-label="{{t.label}}" aria-pressed="{{t.on}}" onClick="{{t.pick}}" style="padding: 0; border: 0; border-radius: 14px; overflow: hidden; aspect-ratio: 1 / 1; box-shadow: {{t.ring}}; cursor: pointer"><img src="{{t.src}}" alt="" style="width: 100%; height: 100%; display: block; object-fit: cover"></button></sc-for>
+</div>
+</sc-if>
+</div>
+
+<div style="flex: 1.3 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+<div style="min-height: {{headMin}}; color: {{headFg}}; display: flex; flex-direction: column; justify-content: center; gap: 12px">
+<h1 style="margin: 0; font: 800 {{nameSize}}/1 Gabarito, Figtree, sans-serif">{{who.name}}, {{who.age}}</h1>
+<p style="margin: 0; font-size: 18px">{{who.line}}</p>
+<p style="margin: 0; font-size: 18px; font-weight: 700">{{who.goalText}}</p>
+<sc-if value="{{notMe}}" hint-placeholder-val="{{ true }}"><div><button type="button" onClick="{{messageWho}}" style="min-height: 52px; padding: 0 28px; border: 0; border-radius: 14px; background: {{headFg}}; color: {{headBg}}; font: 700 18px Figtree, sans-serif; cursor: pointer">Message {{who.name}}</button></div></sc-if>
+</div>
+<p style="margin: 0; max-width: 620px; font-size: 19px; line-height: 1.55">{{who.bio}}</p>
+<div>
+<h2 style="margin: 0 0 8px; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">On the shelf</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 20px 16px"><sc-for list="{{shelves}}" as="sh" hint-placeholder-count="4"><div style="flex: 1 1 auto"><div style="display: flex; align-items: flex-end; gap: 4px; height: 214px; padding: 0 6px; border-bottom: 10px solid {{who.t.fg}}"><sc-for list="{{sh.spines}}" as="g" hint-placeholder-count="3"><div style="flex: none; width: 48px; height: {{g.h}}; box-sizing: border-box; padding: 0; border-radius: 5px 5px 0 0; background: {{g.bg}}; color: {{g.fg}}; display: flex; align-items: center; justify-content: center; overflow: hidden; writing-mode: vertical-rl; white-space: nowrap; font: 800 {{g.size}}/1 Gabarito, Figtree, sans-serif">{{g.name}}</div></sc-for></div><div style="margin-top: 6px; font-weight: 600; color: {{who.t.soft}}">{{sh.label}}</div></div></sc-for></div>
+<p style="margin: 14px 0 0; font-weight: 600">{{who.playText}}</p>
+<sc-if value="{{alsoText}}" hint-placeholder-val="{{ false }}"><p style="margin: 2px 0 0; font-weight: 600">{{alsoText}}</p></sc-if>
+</div>
+<sc-if value="{{who.hasHobbies}}" hint-placeholder-val="{{ true }}"><div>
+<h2 style="margin: 0 0 12px; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">Hobbies</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{who.hobbies}}" as="h" hint-placeholder-count="4"><span style="padding: 7px 14px; border-radius: 10px; background: {{who.t.band}}; color: {{who.t.onBand}}; font-weight: 600">{{h}}</span></sc-for></div>
+</div></sc-if>
+<dl style="margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px 24px">
+<sc-for list="{{who.facts}}" as="f" hint-placeholder-count="6"><div><dt style="color: {{who.t.soft}}; font-size: 14px">{{f.k}}</dt><dd style="margin: 0; font-weight: 600">{{f.v}}</dd></div></sc-for>
+</dl>
+</div>
+</div>
+</div>
+</main>
+</sc-if>
+
+<sc-if value="{{isEdit}}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1 0 auto">
+<div style="background: {{edT.band}}; color: {{edT.onBand}}"><div style="max-width: 1200px; margin: 0 auto; padding: {{bandPad}} {{gutter}}; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font: 800 {{h1}}/1.05 Gabarito, Figtree, sans-serif">{{editTitle}}</h1>
+<p style="margin: 0; font-size: 18px">{{editIntro}}</p>
+</div></div>
+<div style="max-width: 1200px; margin: 0 auto; padding: 28px {{gutter}} 40px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 36px {{colGap}}">
+<div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 36px">
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">Photos</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{tiles}}" as="t" hint-placeholder-count="6"><div style="position: relative; grid-column: {{t.col}}; grid-row: {{t.row}}; aspect-ratio: 1 / 1; border-radius: 18px; overflow: hidden; background: #f6eff3">
+<sc-if value="{{t.src}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="{{t.label}}" onClick="{{t.main}}" style="width: 100%; height: 100%; padding: 0; border: 0; cursor: pointer"><img src="{{t.src}}" alt="" style="width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 30%"></button><button type="button" aria-label="Remove this photo" onClick="{{t.remove}}" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: #2d1b2e; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><path d="M4 4 L14 14 M14 4 L4 14"></path></svg></button></sc-if>
+<sc-if value="{{t.first}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 10px; bottom: 10px; padding: 4px 10px; border-radius: 8px; background: #ffffff; font-size: 14px; font-weight: 600">Main photo</span></sc-if>
+<sc-if value="{{t.empty}}" hint-placeholder-val="{{ true }}"><label style="position: absolute; inset: 0; box-sizing: border-box; border: 2px dashed #947f90; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" stroke="#2d1b2e" stroke-width="3" stroke-linecap="round"><path d="M13 4 V22 M4 13 H22"></path></svg>Add<input type="file" accept="image/*" multiple="{{ true }}" aria-label="Add a photo" onChange="{{addPhotos}}" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer"></label></sc-if>
+</div></sc-for>
+</div>
+<p style="margin: 0; color: #6b5a6a; font-size: 15px">Tap a photo to make it your main one. We remove the location data that phones hide inside photos.</p>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">About you</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 12px"><label style="flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-weight: 600">First name
+<input id="e-name" type="text" value="{{ed.name}}" onChange="{{setName}}" maxlength="40" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"></label><label style="flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-weight: 600">I am a
+<select id="e-gender" value="{{ed.gender}}" onChange="{{setGender}}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"><option value="">Choose one</option><option value="Woman">Woman</option><option value="Man">Man</option><option value="Nonbinary">Nonbinary</option></select></label></div>
+<label style="min-width: 0; display: flex; flex-direction: column; gap: 4px; font-weight: 600">City
+<input id="e-place" type="text" value="{{ed.place}}" onChange="{{setPlace}}" maxlength="80" placeholder="Chicago, IL" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"></label>
+<p style="margin: 0; color: #6b5a6a; font-size: 15px">People see your city and a rounded distance, never your exact location.</p>
+<label style="display: flex; flex-direction: column; gap: 4px; font-weight: 600">Bio
+<textarea id="e-bio" maxlength="1000" rows="5" value="{{ed.bio}}" onChange="{{setBio}}" placeholder="What are you playing, and what would you like someone to ask you about?" style="width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px/1.5 Figtree, sans-serif; resize: vertical"></textarea></label>
+<div style="display: flex; flex-wrap: wrap; gap: 12px"><label style="flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-weight: 600">Pets
+<select id="e-pets" value="{{ed.pets}}" onChange="{{setPets}}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"><option value="">Prefer not to say</option><option value="Dog">Dog</option><option value="Cat">Cat</option><option value="Dog and cat">Dog and cat</option><option value="Other pets">Other pets</option><option value="No pets">No pets</option><option value="Want someday">Want someday</option></select></label><label style="flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-weight: 600">Kids
+<select id="e-kids" value="{{ed.kids}}" onChange="{{setKids}}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"><option value="">Prefer not to say</option><option value="Have kids">Have kids</option><option value="Want kids">Want kids</option><option value="Don't want kids">Don't want kids</option><option value="Open to kids">Open to kids</option><option value="Not sure">Not sure</option></select></label><label style="flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-weight: 600">Drinking
+<select id="e-drinking" value="{{ed.drinking}}" onChange="{{setDrinking}}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif"><option value="">Prefer not to say</option><option value="Never">Never</option><option value="Sometimes">Sometimes</option><option value="Often">Often</option><option value="Sober">Sober</option></select></label></div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">Looking for</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><sc-for list="{{myGoals}}" as="g" hint-placeholder-count="3"><button type="button" aria-pressed="{{g.on}}" onClick="{{g.pick}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: {{g.bg}}; color: {{g.fg}}; font: 600 16px Figtree, sans-serif; cursor: pointer">{{g.label}}</button></sc-for></div>
+<p style="margin: 8px 0 0; font-weight: 600">Interested in</p>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><sc-for list="{{myInterest}}" as="g" hint-placeholder-count="3"><button type="button" aria-pressed="{{g.on}}" onClick="{{g.pick}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: {{g.bg}}; color: {{g.fg}}; font: 600 16px Figtree, sans-serif; cursor: pointer">{{g.label}}</button></sc-for></div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">Hobbies</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><sc-for list="{{hobbyChips}}" as="g" hint-placeholder-count="12"><button type="button" aria-pressed="{{g.on}}" onClick="{{g.pick}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: {{g.bg}}; color: {{g.fg}}; font: 600 16px Figtree, sans-serif; cursor: pointer">{{g.label}}</button></sc-for></div>
+<input id="e-hobby" type="text" maxlength="24" aria-label="Add your own hobby" placeholder="Add your own, then press Enter" value="{{hobbyQ}}" onChange="{{setHobbyQ}}" onKeyDown="{{hobbyKey}}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif">
+</section>
+</div>
+<div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 36px">
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">Your shelf</h2>
+<div style="box-sizing: border-box; padding: 16px {{shelfPad}}; border-radius: 20px; background: {{edT.bg}}; color: {{edT.fg}}; box-shadow: inset 0 0 0 1px #947f90"><div style="display: flex; flex-wrap: wrap; gap: 20px 16px"><sc-for list="{{myShelves}}" as="ms" hint-placeholder-count="4"><div style="flex: 1 1 auto"><div style="display: flex; align-items: flex-end; gap: 4px; height: 214px; padding: 0 6px; border-bottom: 10px solid {{edT.fg}}"><sc-for list="{{ms.spines}}" as="e" hint-placeholder-count="3"><button type="button" aria-label="{{e.aria}}" onClick="{{e.pick}}" style="flex: none; width: 48px; height: {{e.h}}; box-sizing: border-box; padding: 0; border-radius: 5px 5px 0 0; background: {{e.bg}}; color: {{e.fg}}; display: flex; align-items: center; justify-content: center; overflow: hidden; writing-mode: vertical-rl; white-space: nowrap; font: 800 {{e.size}}/1 Gabarito, Figtree, sans-serif; border: {{e.border}}; border-bottom: 0; cursor: pointer">{{e.name}}</button></sc-for></div><div style="margin-top: 6px; font-weight: 600; color: {{edT.soft}}">{{ms.label}}</div></div></sc-for></div></div>
+<p style="margin: 0; color: #6b5a6a; font-size: 15px">Tap something to take it off, or an empty spot to fill it.</p>
+<div role="group" aria-label="Add to"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><sc-for list="{{kindChips}}" as="g" hint-placeholder-count="4"><button type="button" aria-pressed="{{g.on}}" onClick="{{g.pick}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: {{g.bg}}; color: {{g.fg}}; font: 600 16px Figtree, sans-serif; cursor: pointer">{{g.label}}</button></sc-for></div>
+</div>
+<sc-if value="{{shelfRoom}}" hint-placeholder-val="{{ true }}">
+<input id="e-game" type="text" maxlength="26" aria-label="{{findLabel}}" placeholder="{{findLabel}}" value="{{gameQ}}" onChange="{{setGameQ}}" onKeyDown="{{gameKey}}" style="width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border: 1px solid #947f90; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><sc-for list="{{gamePicks}}" as="g" hint-placeholder-count="8"><button type="button" aria-pressed="{{g.on}}" onClick="{{g.pick}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: {{g.bg}}; color: {{g.fg}}; font: 600 16px Figtree, sans-serif; cursor: pointer">{{g.label}}</button></sc-for></div>
+</sc-if>
+<sc-if value="{{shelfFull}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 12px 14px; border-radius: 12px; background: #ffe3ea; font-weight: 600">{{shelfFull}}</p></sc-if>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">You play on</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><sc-for list="{{platformChips}}" as="g" hint-placeholder-count="5"><button type="button" aria-pressed="{{g.on}}" onClick="{{g.pick}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: {{g.bg}}; color: {{g.fg}}; font: 600 16px Figtree, sans-serif; cursor: pointer">{{g.label}}</button></sc-for></div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px"><h2 style="margin: 0; font: 800 24px/1.2 Gabarito, Figtree, sans-serif">Profile theme</h2><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><sc-for list="{{modeChips}}" as="g" hint-placeholder-count="3"><button type="button" aria-pressed="{{g.on}}" onClick="{{g.pick}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: {{g.bg}}; color: {{g.fg}}; font: 600 16px Figtree, sans-serif; cursor: pointer">{{g.label}}</button></sc-for></div></div>
+<p style="margin: 0; color: #6b5a6a; font-size: 15px">Your whole profile page wears it. Now: <b>{{edT.name}}</b></p>
+<div role="group" aria-label="Themes" tabindex="0" style="max-height: 420px; overflow-y: auto; margin: 0 -8px; padding: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px">
+<sc-for list="{{themeCards}}" as="t" hint-placeholder-count="9"><button type="button" aria-pressed="{{t.on}}" onClick="{{t.pick}}" style="padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: {{t.bg}}; color: {{t.fg}}; box-shadow: {{t.ring}}; text-align: left; cursor: pointer"><span style="display: block; height: 22px; background: {{t.band}}"></span><span style="display: block; padding: 10px 12px 0; font: 600 15px/1.2 Figtree, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.name}}</span><span style="display: flex; align-items: flex-end; gap: 3px; height: 34px; margin: 4px 12px 12px; border-bottom: 4px solid {{t.fg}}"><sc-for list="{{t.bars}}" as="b" hint-placeholder-count="7"><span style="width: 12px; height: {{b.h}}; border-radius: 2px 2px 0 0; background: {{b.bg}}"></span></sc-for></span></button></sc-for>
+</div>
+</section>
+</div>
+</div>
+</main>
+<div style="flex: none; position: sticky; bottom: 0; background: #ffffff; box-shadow: 0 -6px 24px rgba(45, 27, 46, 0.14)"><div style="max-width: 1200px; margin: 0 auto; padding: 10px {{gutter}}; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px">
+<sc-if value="{{saveNote}}" hint-placeholder-val="{{ false }}"><span role="status" style="flex: 1 1 200px; font-weight: 600">{{saveNote}}</span></sc-if>
+<button type="button" onClick="{{preview}}" style="min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: #ffd0dc; color: #2d1b2e; font: 600 16px Figtree, sans-serif; cursor: pointer">Preview</button>
+<button type="button" onClick="{{save}}" style="min-height: 48px; padding: 0 22px; border: 0; border-radius: 12px; background: #2d1b2e; color: #ffffff; font: 700 16px Figtree, sans-serif; cursor: pointer">{{saveLabel}}</button>
+</div></div>
+</sc-if>
+
+<sc-if value="{{isChat}}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1 1 auto; min-height: 0; width: 100%; max-width: 1200px; margin: 0 auto; padding: {{chatPad}}; box-sizing: border-box; display: flex; gap: 28px">
+<sc-if value="{{showList}}" hint-placeholder-val="{{ true }}">
+<div style="flex: {{listFlex}}; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<h1 style="margin: 0; font: 800 34px/1.05 Gabarito, Figtree, sans-serif">Messages</h1>
+<div role="group" aria-label="Show" style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: #f6eff3">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="2"><button type="button" aria-pressed="{{t.on}}" onClick="{{t.pick}}" style="min-height: 44px; border: 0; border-radius: 11px; background: {{t.bg}}; color: {{t.fg}}; font: 600 16px Figtree, sans-serif; cursor: pointer">{{t.label}}</button></sc-for>
+</div>
+<sc-if value="{{onRequests}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; color: #6b5a6a; font-size: 15px">New people who wrote to you. They can't see that you've read it until you reply.</p></sc-if>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<sc-for list="{{rows}}" as="t" hint-placeholder-count="3"><button type="button" onClick="{{t.pick}}" style="display: flex; align-items: center; gap: 12px; padding: 10px; border: 0; border-radius: 16px; background: {{t.bg}}; color: #2d1b2e; text-align: left; font: 400 15px/1.35 Figtree, sans-serif; cursor: pointer">
+<img src="{{t.img}}" alt="" style="flex: none; width: 56px; height: 56px; border-radius: 14px; object-fit: cover; object-position: 50% 30%">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700; font-size: 17px">{{t.name}}</span><span style="color: #6b5a6a; font-size: 13px; line-height: 23px; white-space: nowrap">{{t.time}}</span></span>
+<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: {{t.weight}}; color: {{t.color}}">{{t.last}}</span>
+</span>
+</button></sc-for>
+</div>
+<sc-if value="{{noRows}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 20px; border-radius: 16px; background: #ffe3ea">Nothing here right now.</p></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{showThread}}" hint-placeholder-val="{{ true }}">
+<section aria-label="Conversation" style="flex: 1 1 0; min-width: 0; height: {{threadH}}; box-sizing: border-box; border-radius: {{threadR}}; overflow: hidden; background: #fff1f4; display: flex; flex-direction: column">
+<div style="flex: none; padding: 10px 14px; background: {{chat.t.band}}; color: {{chat.t.onBand}}; display: flex; align-items: center; gap: 10px">
+<sc-if value="{{narrow}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Back to messages" onClick="{{closeThread}}" style="width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: {{chat.t.onBand}}; cursor: pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 L6 10 L12 16"></path></svg></button></sc-if>
+<img src="{{chat.img}}" alt="" style="flex: none; width: 48px; height: 48px; border-radius: 12px; object-fit: cover; object-position: 50% 30%">
+<div style="flex: 1; min-width: 0"><div style="font: 800 20px/1.2 Gabarito, Figtree, sans-serif">{{chat.name}}, {{chat.age}}</div><div style="font-size: 14px">{{chat.status}}</div></div>
+<button type="button" onClick="{{viewChatter}}" style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 600 15px Figtree, sans-serif; cursor: pointer">View profile</button>
+</div>
+<div ref="{{logRef}}" style="flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{fresh}}" hint-placeholder-val="{{ false }}"><div style="margin: auto; max-width: 340px; text-align: center; display: flex; flex-direction: column; gap: 6px"><span style="font: 800 22px/1.2 Gabarito, Figtree, sans-serif">Say hi to {{chat.name}}</span><span>{{chat.playText}}. That's a good place to start.</span></div></sc-if>
+<sc-for list="{{msgs}}" as="m" hint-placeholder-count="5"><div style="align-self: {{m.side}}; max-width: 78%; display: flex; flex-direction: column; align-items: {{m.side}}">
+<div style="padding: 10px 14px; border-radius: 18px; background: {{m.bg}}; color: #2d1b2e; overflow-wrap: anywhere"><sc-if value="{{m.photo}}" hint-placeholder-val="{{ false }}"><img src="{{m.photo}}" alt="The photo this message is about" style="display: block; width: 132px; height: 132px; margin: 2px 0 8px; border-radius: 12px; object-fit: cover; object-position: 50% 30%"></sc-if>{{m.text}}</div>
+<span style="margin: 2px 6px 4px; color: #6b5a6a; font-size: 13px">{{m.time}}</span>
+</div></sc-for>
+</div>
+<sc-if value="{{isRequest}}" hint-placeholder-val="{{ false }}">
+<div style="flex: none; padding: 12px 16px; background: #ffffff; display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<span style="flex: 1 1 200px; font-weight: 600">Reply to start chatting with {{chat.name}}.</span>
+<button type="button" onClick="{{decline}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #f6eff3; color: #2d1b2e; font: 600 16px Figtree, sans-serif; cursor: pointer">Decline</button>
+<button type="button" onClick="{{blockChatter}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #f6eff3; color: #2d1b2e; font: 600 16px Figtree, sans-serif; cursor: pointer">Block</button>
+</div>
+</sc-if>
+<sc-if value="{{outgoing}}" hint-placeholder-val="{{ false }}"><div style="flex: none; padding: 10px 16px; background: #ffffff; font-size: 15px">Your message goes to {{chat.name}}'s Requests until {{chat.name}} replies.</div></sc-if>
+<div style="flex: none; padding: 12px; background: #ffd0dc; display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{quote}}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 10px"><img src="{{quote}}" alt="" style="width: 48px; height: 48px; border-radius: 10px; object-fit: cover; object-position: 50% 30%"><span style="flex: 1; font-weight: 600">Asking about this photo</span><button type="button" onClick="{{dropQuote}}" style="min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: #2d1b2e; font: 600 15px Figtree, sans-serif; text-decoration: underline; cursor: pointer">Remove</button></div></sc-if>
+<div style="display: flex; gap: 8px">
+<input id="draft" type="text" autocomplete="off" aria-label="Write a message" placeholder="Write a message" value="{{draft}}" onChange="{{setDraft}}" onKeyDown="{{draftKey}}" style="flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 12px; background: #ffffff; color: #2d1b2e; font: 500 16px Figtree, sans-serif">
+<button type="button" onClick="{{send}}" style="flex: none; height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: #2d1b2e; color: #ffffff; font: 700 16px Figtree, sans-serif; cursor: pointer">Send</button>
+</div>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{noThread}}" hint-placeholder-val="{{ false }}"><div style="flex: 1 1 0; height: 640px; border-radius: 24px; background: #fff1f4; display: flex; align-items: center; justify-content: center; font: 800 22px/1.2 Gabarito, Figtree, sans-serif">Pick a conversation</div></sc-if>
+</main>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["signup","search","profile","chat","edit"],"default":"search"},"phone":{"editor":null,"default":false},"thread":{"editor":null,"default":""},"$preview":{"width":1280,"height":1340}}'>
+const GAMES = ['Stardew Valley', 'Hades', 'Catan', "Baldur's Gate 3", 'Mario Kart', 'Overcooked', 'Apex Legends', 'D&D'];
+const THEMES = [
+  ["Charmed","Light","#ffffff","#2d1b2e","#766b77","#ff86a8","#2d1b2e",[["#ff4f81","#2d1b2e"],["#f2b33d","#2d1b2e"],["#2f7f86","#ffffff"],["#8fc46a","#2d1b2e"],["#4a3a7a","#ffffff"],["#ff9d7a","#2d1b2e"],["#7d3148","#ffffff"]]],
+  ["Aamis","Dark","#0f0f0f","#eadccc","#9d948a","#e2be8a","#0f0f0f",[["#e25d6c","#0f0f0f"],["#f4bb54","#0f0f0f"],["#e2be8a","#0f0f0f"],["#cea37f","#0f0f0f"],["#ede4c8","#0f0f0f"],["#edb95a","#0f0f0f"],["#e8ab3b","#0f0f0f"]]],
+  ["Aetheria","Dark","#0e091d","#14b9b5","#2e8b8f","#be3f50","#ffffff",[["#c8e967","#0e091d"],["#7cd699","#0e091d"],["#be3f50","#ffffff"],["#e20342","#ffffff"],["#9147a8","#ffffff"],["#fd3e6a","#0e091d"],["#ff7f41","#0e091d"]]],
+  ["All Hallows' Eve","Dark","#000000","#ffffff","#a6a6a6","#3387cc","#000000",[["#c83730","#ffffff"],["#cc7833","#000000"],["#3387cc","#000000"],["#66cc33","#000000"],["#9933cc","#ffffff"],["#ffd93d","#000000"],["#cccc33","#000000"]]],
+  ["Ayaka","Dark","#000000","#e6e6e6","#969696","#6699ff","#000000",[["#e65c5c","#000000"],["#ffcc66","#000000"],["#6699ff","#000000"],["#66cc66","#000000"],["#cc66cc","#000000"],["#ffdd80","#000000"],["#66cccc","#000000"]]],
+  ["Ayu Light","Light","#fcfcfc","#51555a","#717276","#ffaa33","#000000",[["#f07171","#000000"],["#f2ae49","#000000"],["#399ee6","#000000"],["#86b300","#000000"],["#a37acc","#000000"],["#fa8d3e","#000000"],["#4cbf99","#000000"]]],
+  ["Biscuit de Mar","Dark","#1a1515","#dcc9bc","#988a82","#ae3f82","#ffffff",[["#f07342","#1A1515"],["#959a6b","#1A1515"],["#614f76","#dcc9bc"],["#768f80","#1A1515"],["#7b3d79","#dcc9bc"],["#e39c45","#1A1515"],["#756d94","#ffffff"]]],
+  ["Blue Ridge","Dark","#1c2128","#e8e6e3","#a1a1a2","#6b8cae","#1c2128",[["#cd9575","#1c2128"],["#d4af37","#1c2128"],["#6b8cae","#1c2128"],["#7ea67c","#1c2128"],["#9b8aa0","#1c2128"],["#f4e4bc","#1c2128"],["#7ec8c8","#1c2128"]]],
+  ["Catppuccin","Dark","#1e1e2e","#cdd6f4","#9096af","#89b4fa","#1e1e2e",[["#f38ba8","#1e1e2e"],["#f9e2af","#1e1e2e"],["#89b4fa","#1e1e2e"],["#a6e3a1","#1e1e2e"],["#f5c2e7","#1e1e2e"],["#f6b6ab","#1e1e2e"],["#94e2d5","#1e1e2e"]]],
+  ["Catppuccin Latte","Light","#eff1f5","#4c4f69","#656775","#1e66f5","#ffffff",[["#d20f39","#eff1f5"],["#df8e1d","#000000"],["#1e66f5","#ffffff"],["#40a02b","#000000"],["#ea76cb","#000000"],["#d84e2b","#000000"],["#179299","#000000"]]],
+  ["Cobalt2","Dark","#122738","#ffffff","#acb3b9","#ffc600","#122738",[["#ff628c","#122738"],["#ffc600","#122738"],["#0088ff","#000000"],["#3ad900","#122738"],["#fb94ff","#122738"],["#80fcff","#122738"]]],
+  ["Coppernight","Dark","#11111b","#cdd6f4","#8b91a8","#fab387","#11111b",[["#f38ba8","#11111b"],["#f9e2af","#11111b"],["#89b4fa","#11111b"],["#a6e3a1","#11111b"],["#cba6f7","#11111b"],["#fab387","#11111b"],["#94e2d5","#11111b"]]],
+  ["Dionysus","Dark","#282c34","#c4ecf0","#8da9ae","#9cdef2","#282c34",[["#e06c75","#000000"],["#e5c07b","#282c34"],["#61afef","#282c34"],["#98c379","#282c34"],["#c678dd","#282c34"],["#fab387","#282c34"],["#56b6c2","#282c34"]]],
+  ["Dracula","Dark","#282a36","#f8f8f2","#afb0b0","#bd93f9","#282a36",[["#ff5555","#282a36"],["#f1fa8c","#282a36"],["#bd93f9","#282a36"],["#50fa7b","#282a36"],["#ff79c6","#282a36"],["#ffb86c","#282a36"],["#8be9fd","#282a36"]]],
+  ["Ethereal","Dark","#060b1e","#ffcead","#a88a7b","#7d82d9","#060B1E",[["#ed5b5a","#060B1E"],["#e9bb4f","#060B1E"],["#7d82d9","#060B1E"],["#92a593","#060B1E"],["#c89dc1","#060B1E"],["#eb8b54","#060B1E"],["#a3bfd1","#060B1E"]]],
+  ["Everforest","Dark","#2d353b","#d3c6aa","#a5a092","#7fbbb3","#2d353b",[["#e67e80","#2d353b"],["#dbbc7f","#2d353b"],["#7fbbb3","#2d353b"],["#a7c080","#2d353b"],["#d699b6","#2d353b"],["#e09d7f","#2d353b"],["#83c092","#2d353b"]]],
+  ["Everforest Light","Light","#fdf6e3","#4a555b","#686b6a","#8da101","#000000",[["#f85552","#000000"],["#dfa000","#000000"],["#3a94c5","#000000"],["#8da101","#000000"],["#df69ba","#000000"],["#f57d26","#000000"],["#35a77c","#000000"]]],
+  ["Flexoki","Light","#fffcf0","#100f0f","#64625e","#205ea6","#FFFCF0",[["#d14d41","#000000"],["#d0a215","#100f0f"],["#205ea6","#FFFCF0"],["#879a39","#100f0f"],["#ce5d97","#100f0f"],["#d0772b","#100f0f"],["#3aa99f","#100f0f"]]],
+  ["Ghost Pastel","Dark","#070506","#ffffff","#a8a8a8","#979fec","#070506",[["#b37580","#070506"],["#e095b5","#070506"],["#979fec","#070506"],["#648ed0","#070506"],["#cd9dcf","#070506"],["#f6dbe6","#070506"],["#7c93dd","#070506"]]],
+  ["Gruvbox","Dark","#282828","#d4be98","#9c8f77","#7daea3","#282828",[["#ea6962","#282828"],["#d8a657","#282828"],["#7daea3","#282828"],["#a9b665","#282828"],["#d3869b","#282828"],["#e1875c","#282828"],["#89b482","#282828"]]],
+  ["Gruvbox Light","Light","#fbf1c7","#3c3836","#706a5c","#d79921","#3c3836",[["#cc241d","#fbf1c7"],["#d79921","#3c3836"],["#458588","#000000"],["#98971a","#000000"],["#b16286","#000000"],["#d65d0e","#000000"],["#689d6a","#000000"]]],
+  ["Hackerman","Dark","#0b0c16","#ddf7ff","#94a5ad","#82fb9c","#0B0C16",[["#50f872","#0B0C16"],["#50f7d4","#0B0C16"],["#829dd4","#0B0C16"],["#4fe88f","#0B0C16"],["#86a7df","#0B0C16"],["#50f7a3","#0B0C16"],["#7cf8f7","#0B0C16"]]],
+  ["Jade Horse","Dark","#142620","#dfede5","#98a7a0","#8bcbb1","#142620",[["#d88d91","#142620"],["#c5cc91","#142620"],["#96b7d0","#142620"],["#8bcbb1","#142620"],["#b7a1c8","#142620"],["#d2ab8d","#142620"],["#86c7c5","#142620"]]],
+  ["Kanagawa","Dark","#1f1f28","#dcd7ba","#9a9787","#dcd7ba","#1f1f28",[["#c34043","#ffffff"],["#c0a36e","#1f1f28"],["#7e9cd8","#1f1f28"],["#76946a","#1f1f28"],["#957fb8","#1f1f28"],["#c17158","#000000"],["#6a9589","#1f1f28"]]],
+  ["Kanagawa Lotus","Light","#f2ecbc","#4a4a58","#65645d","#b35b79","#000000",[["#c84053","#ffffff"],["#77713f","#ffffff"],["#4d699b","#f2ecbc"],["#6f894e","#000000"],["#b35b79","#000000"],["#cc6d00","#000000"],["#597b75","#ffffff"]]],
+  ["Last Horizon","Dark","#0c0b0c","#fafcfb","#a7a8a7","#b59790","#0c0b0c",[["#c38b7b","#0c0b0c"],["#6b5e73","#fafcfb"],["#b59790","#0c0b0c"],["#87a9b0","#0c0b0c"],["#c4d8e2","#0c0b0c"],["#a5a0b6","#0c0b0c"]]],
+  ["Lupine","Light","#fafafa","#212121","#6d6d6d","#3264eb","#fafafa",[["#c900c4","#fafafa"],["#026fde","#fafafa"],["#3264eb","#fafafa"],["#4a2fd0","#fafafa"],["#8a4ad7","#fafafa"],["#0c67de","#fafafa"]]],
+  ["Matte Black","Dark","#121212","#bebebe","#828282","#e68e0d","#121212",[["#d35f5f","#121212"],["#b91c1c","#ffffff"],["#e68e0d","#121212"],["#ffc107","#121212"],["#c63d3d","#ffffff"],["#bebebe","#121212"]]],
+  ["Miasma","Dark","#222222","#c2c2b0","#8f8f83","#78824b","#000000",[["#685742","#ffffff"],["#b36d43","#000000"],["#78824b","#000000"],["#5f875f","#000000"],["#bb7744","#000000"],["#8d6242","#ffffff"],["#c9a554","#222222"]]],
+  ["Monokai","Dark","#272822","#f8f8f2","#afafa9","#a6e22e","#272822",[["#f92672","#000000"],["#e6db74","#272822"],["#66d9ef","#272822"],["#a6e22e","#272822"],["#ae81ff","#272822"],["#fd971f","#272822"],["#a1efe4","#272822"]]],
+  ["Moodpeak","Dark","#181c22","#e0e6ed","#9a9fa6","#4ecdc4","#181c22",[["#ff7b92","#181c22"],["#82eeff","#181c22"],["#6a85ff","#181c22"],["#4ecdc4","#181c22"],["#b388eb","#181c22"],["#c9aff0","#181c22"]]],
+  ["Nord","Dark","#2e3440","#d8dee9","#9ca2ae","#81a1c1","#2e3440",[["#bf616a","#000000"],["#ebcb8b","#2e3440"],["#81a1c1","#2e3440"],["#a3be8c","#2e3440"],["#b48ead","#000000"],["#d5967a","#2e3440"],["#88c0d0","#2e3440"]]],
+  ["One Dark","Dark","#282c34","#b2b8c4","#91959f","#61afef","#282c34",[["#e06c75","#000000"],["#e5c07b","#282c34"],["#61afef","#282c34"],["#98c379","#282c34"],["#c678dd","#282c34"],["#d19a66","#282c34"],["#56b6c2","#282c34"]]],
+  ["One Light","Light","#fafafa","#383a42","#6d6e72","#4078f2","#000000",[["#e45649","#000000"],["#c18401","#000000"],["#4078f2","#000000"],["#50a14f","#000000"],["#a626a4","#fafafa"],["#986801","#fafafa"],["#0184bc","#000000"]]],
+  ["Osaka Jade","Dark","#111c18","#c1c497","#83896b","#509475","#111c18",[["#ff5345","#111c18"],["#e5c736","#111c18"],["#509475","#111c18"],["#549e6a","#111c18"],["#d2689c","#111c18"],["#2dd5b7","#111c18"]]],
+  ["Poolside","Dark","#0f1b22","#e6f1f4","#9ba6aa","#2295d9","#0F1B22",[["#ff6b6b","#0F1B22"],["#eed59a","#0F1B22"],["#2295d9","#0F1B22"],["#7ca348","#0F1B22"],["#58afd8","#0F1B22"],["#f4e2b7","#0F1B22"],["#3a9fb7","#0F1B22"]]],
+  ["Retro 82","Dark","#05182e","#f6dcac","#a29780","#faa968","#05182e",[["#f85525","#05182e"],["#e97b3c","#05182e"],["#3f8f8a","#05182e"],["#028391","#000000"],["#faa968","#05182e"],["#8cbfb8","#05182e"]]],
+  ["Ristretto","Dark","#2c2525","#e6d9db","#a59a9b","#f38d70","#2c2525",[["#fd6883","#2c2525"],["#f9cc6c","#2c2525"],["#f38d70","#2c2525"],["#adda78","#2c2525"],["#a8a9eb","#2c2525"],["#fb9a77","#2c2525"],["#85dacc","#2c2525"]]],
+  ["Rosé Pine Dawn","Light","#faf4ed","#504b6f","#706b7c","#56949f","#000000",[["#b4637a","#000000"],["#ea9d34","#000000"],["#56949f","#000000"],["#286983","#faf4ed"],["#907aa9","#000000"],["#cf8057","#000000"],["#d7827e","#000000"]]],
+  ["Snow Black","Dark","#000000","#ffffff","#a6a6a6","#888888","#000000",[["#5f8787","#000000"],["#a06666","#000000"],["#888888","#000000"],["#dd9999","#000000"],["#999999","#000000"],["#aaaaaa","#000000"]]],
+  ["Solarized Dark","Dark","#002b36","#a9b4b4","#7f9396","#2aa198","#002b36",[["#dc322f","#ffffff"],["#b58900","#002b36"],["#268bd2","#000000"],["#859900","#002b36"],["#d33682","#000000"],["#cb4b16","#ffffff"],["#2aa198","#002b36"]]],
+  ["Solarized Light","Light","#fdf6e3","#435459","#6a716e","#268bd2","#000000",[["#dc322f","#ffffff"],["#b58900","#000000"],["#268bd2","#000000"],["#859900","#000000"],["#d33682","#000000"],["#cb4b16","#ffffff"],["#2aa198","#000000"]]],
+  ["Solitude","Dark","#101315","#cacccc","#898b8c","#798186","#101315",[["#565d60","#ffffff"],["#d9dbdc","#101315"],["#798186","#101315"],["#9fa5a9","#101315"],["#aeaeae","#101315"],["#707070","#ffffff"]]],
+  ["Starship","Dark","#1c1c1e","#f5f5f7","#a9a9ab","#ff9f0a","#1c1c1e",[["#ff5f4a","#1c1c1e"],["#ffc27a","#1c1c1e"],["#8fb8de","#1c1c1e"],["#ff9f0a","#1c1c1e"],["#ff8fa3","#1c1c1e"],["#ff6a3d","#1c1c1e"],["#a6dcef","#1c1c1e"]]],
+  ["Synthwave '84","Dark","#262335","#ffffff","#b3b2b8","#ff7edb","#262335",[["#fe4450","#000000"],["#fede5d","#262335"],["#03edf9","#262335"],["#72f1b8","#262335"],["#ff7edb","#262335"],["#f97e72","#262335"],["#b893ce","#262335"]]],
+  ["The Greek","Light","#d0d0c8","#242424","#545452","#de6a41","#242424",[["#db0030","#ffffff"],["#51573b","#d0d0c8"],["#de6a41","#242424"],["#2e3125","#d0d0c8"],["#43432b","#d0d0c8"],["#6b1f2f","#d0d0c8"]]],
+  ["Tokyo Night","Dark","#1a1b26","#a9b1d6","#8286a0","#7aa2f7","#1a1b26",[["#f7768e","#1a1b26"],["#e0af68","#1a1b26"],["#7aa2f7","#1a1b26"],["#9ece6a","#1a1b26"],["#ad8ee6","#1a1b26"],["#eb927b","#1a1b26"],["#449dab","#1a1b26"]]],
+  ["Tokyo Night Day","Light","#e1e2e7","#28458a","#546389","#2e7de9","#000000",[["#f52a65","#000000"],["#8c6c3e","#ffffff"],["#2e7de9","#000000"],["#587539","#ffffff"],["#9854f1","#000000"],["#b15c00","#ffffff"],["#007197","#ffffff"]]],
+  ["Vantablack","Dark","#000000","#ffffff","#a6a6a6","#8d8d8d","#000000",[["#a4a4a4","#000000"],["#cecece","#000000"],["#8d8d8d","#000000"],["#b6b6b6","#000000"],["#9b9b9b","#000000"],["#b9b9b9","#000000"],["#b0b0b0","#000000"]]],
+  ["Void","Dark","#05010c","#ffffff","#a8a6aa","#bb9af7","#05010C",[["#f07178","#05010C"],["#ddccff","#05010C"],["#bb9af7","#05010C"],["#c2b8ff","#05010C"],["#b49ae6","#05010C"],["#d1bff7","#05010C"],["#a6b8ff","#05010C"]]],
+  ["White","Light","#ffffff","#000000","#595959","#6e6e6e","#ffffff",[["#2a2a2a","#ffffff"],["#4a4a4a","#ffffff"],["#1a1a1a","#ffffff"],["#3a3a3a","#ffffff"],["#2e2e2e","#ffffff"],["#3e3e3e","#ffffff"]]]
+].map(([name, mode, bg, fg, soft, band, onBand, spines]) => ({ name, mode, bg, fg, soft, band, onBand, spines }));
+const themeOf = (name) => THEMES.find((t) => t.name === name) || THEMES[0];
+const KINDS = [
+  { id: 'games', label: 'Games', one: 'game', max: 5, base: 164 }, { id: 'movies', label: 'Movies', one: 'movie', max: 3, base: 146 },
+  { id: 'shows', label: 'TV shows', one: 'TV show', max: 3, base: 136 }, { id: 'books', label: 'Books', one: 'book', max: 3, base: 154 }
+];
+const SHELF = {
+  rosa: { movies: ['Ratatouille', 'Paddington 2', 'Chef'], shows: ['The Bear', 'Fleabag'], books: ['Kitchen Confidential', 'Circe', 'Beach Read'] },
+  marcus: { movies: ['The Princess Bride', 'Dune', 'Arrival'], shows: ['Severance', 'Twin Peaks'], books: ['The Hobbit', 'Piranesi', 'Mort'] },
+  maya: { movies: ['Spirited Away', 'Arrival', 'Moonstruck'], shows: ['Derry Girls', 'Fleabag', 'The Good Place'], books: ['Circe', 'Project Hail Mary', 'Braiding Sweetgrass'] },
+  theo: { movies: ['Heat', 'Paddington 2', 'The Thing'], shows: ['The Wire', 'Ted Lasso'], books: ['Dune', 'Salt Fat Acid Heat'] },
+  priya: { movies: ['Arrival', 'Parasite', 'Clueless'], shows: ['Succession', 'Arcane', 'Derry Girls'], books: ['Babel', 'Piranesi', 'The Secret History'] },
+  devon: { movies: ['Whiplash', 'Mad Max: Fury Road'], shows: ['Atlanta', 'Arcane'], books: ['Dilla Time'] },
+  kai: { movies: ["Howl's Moving Castle", 'Nope', 'Coraline'], shows: ['Adventure Time', 'Arcane'], books: ['Nimona', 'The Hobbit'] },
+  june: { movies: ['Knives Out', 'Clue', 'Spirited Away'], shows: ['Survivor', 'The Good Place'], books: ['Project Hail Mary', 'Emma', 'The Westing Game'] }
+};
+const MEDIA = {
+  movies: ['Spirited Away', 'Arrival', 'Knives Out', 'Dune', 'Parasite', 'The Princess Bride', 'Paddington 2', 'Ratatouille', 'Clueless', 'The Thing', 'Coraline', 'Whiplash'],
+  shows: ['Severance', 'Derry Girls', 'Andor', 'Arcane', 'The Bear', 'Fleabag', 'The Good Place', 'Ted Lasso', 'Adventure Time', 'Twin Peaks', 'Succession', 'Survivor'],
+  books: ['Project Hail Mary', 'Piranesi', 'Dune', 'The Hobbit', 'Circe', 'Babel', 'Emma', 'The Secret History', 'Beach Read', 'Nimona', 'Mort', 'Kitchen Confidential']
+};
+const spinesFor = (kind, names, theme, from) => names.map((name, i) => {
+  const c = theme.spines[(from + i) % theme.spines.length], n = name.length;
+  const h = Math.max(kind.base + (name.charCodeAt(0) + n) % 4 * 8, Math.min(212, n * 8.6 + 26));
+  return { name, bg: c[0], fg: c[1], h: Math.round(h) + 'px', size: Math.max(13, Math.min(18, (h - 22) / (n * 0.53))).toFixed(1) + 'px' };
+});
+const HOBBIES = {
+  rosa: ['Baking', 'Board games', 'Live music'], marcus: ['Reading', 'Painting minis', 'Coffee'], maya: ['Houseplants', 'Hiking', 'Thrifting', 'Baking'],
+  theo: ['Cooking', 'Running'], priya: ['Reading', 'Climbing', 'Karaoke'], devon: ['Making music', 'Live music', 'Cooking'],
+  kai: ['Drawing', 'Gardening', 'Cosplay'], june: ['Board games', 'Photography', 'Hiking']
+};
+const HOBBY_LIST = ['Hiking', 'Cooking', 'Baking', 'Reading', 'Live music', 'Making music', 'Drawing', 'Photography', 'Gardening', 'Climbing', 'Cosplay', 'Movies', 'Travel', 'Fitness'];
+const CATALOG = ['Stardew Valley', 'Hades', 'Catan', "Baldur's Gate 3", 'Mario Kart', 'Overcooked', 'Apex Legends', 'D&D', 'Animal Crossing', 'Balatro', 'Celeste', 'Elden Ring', 'Final Fantasy XIV', 'Fortnite', 'It Takes Two',
+  'League of Legends', 'Minecraft', 'Rocket League', 'The Sims 4', 'Ticket to Ride', 'Valorant', 'Wingspan', 'Zelda'];
+const ageOf = (birth) => {
+  const [y, m, d] = birth.split('-').map(Number), t = new Date();
+  return t.getFullYear() - y - (t.getMonth() + 1 < m || (t.getMonth() + 1 === m && t.getDate() < d) ? 1 : 0);
+};
+const BLANK = { gender: '', place: '', bio: '', pets: '', kids: '', drinking: '', goals: [], interest: [], games: [], platforms: [], hobbies: [], photos: [], movies: [], shows: [], books: [], theme: 'Charmed' };
+const ALEX = { name: 'Alex', birth: '1998-04-12', gender: 'Nonbinary', place: 'Chicago, IL', pets: 'Want someday', kids: 'Not sure', drinking: 'Sometimes', theme: 'Osaka Jade', movies: ['Spirited Away', 'Arrival', 'Knives Out'], shows: ['Severance', 'Derry Girls'], books: ['Project Hail Mary', 'Piranesi', 'Dune'],
+  bio: "Map maker at work, map completionist at home. I'll find every last secret in Hades but still get lost on the way to brunch.",
+  goals: ['Dating', 'Friends'], interest: ['Woman', 'Man', 'Nonbinary'], games: ['Stardew Valley', 'Hades', 'Catan', "Baldur's Gate 3"], platforms: ['PC', 'Tabletop'], hobbies: ['Hiking', 'Cooking', 'Live music'],
+  photos: ['/_blob/970c40b1f6de3a8df42e1950ec58cf5c', '/_blob/4414f5f470cf9b3287386bd256ea1cf1'] };
+const GOAL = { Dating: 'dating', Friends: 'friends', 'Someone to play with': 'someone to play with' };
+const person = (id, name, age, gender, place, mi, goals, games, platforms, theme, img, online, bio, more) =>
+  ({ id, name, age, gender, place, mi, goals, games, platforms, theme, img, online, bio, more });
+const PEOPLE = [
+  person('rosa', 'Rosa', 30, 'Woman', 'Chicago, IL', 5, ['Dating'], ['Mario Kart', 'Overcooked', 'Catan'], ['Switch', 'Tabletop'], 'Rosé Pine Dawn', '/_blob/3c9d8a65a358d86efd86471e4eab3649', true,
+    "Pastry chef, so my evenings start at 3 p.m. I play Overcooked to relax, which tells you a lot. I'll bring dessert if you bring a board game.", [['Pets', 'Want someday'], ['Kids', 'Open to kids'], ['Drinking', 'Sometimes']]),
+  person('marcus', 'Marcus', 33, 'Man', 'Evanston, IL', 15, ['Dating', 'Friends'], ['D&D', "Baldur's Gate 3", 'Hades'], ['PC', 'Tabletop'], 'Kanagawa', '/_blob/aea57d315e95201f3a09bfcbda1f260e', false,
+    "I've run the same D&D campaign for six years and the party still hasn't found the actual villain. Librarian by day.", [['Pets', 'Cat'], ['Kids', 'Not sure'], ['Drinking', 'Never']]),
+  person('maya', 'Maya', 29, 'Woman', 'Milwaukee, WI', 80, ['Dating', 'Someone to play with'], ['Stardew Valley', 'Catan', 'Hades', 'Overcooked', 'Mario Kart'], ['PC', 'Switch', 'Tabletop'], 'Everforest', '/_blob/617d2faae94fe6520073ec45a2816cd9', true,
+    "Nurse, plant person, and owner of a cat who thinks the keyboard is a bed. I want someone to share a farm with: in Stardew first, then we'll see. I will trade you sheep for brick.", [['Pets', 'Cat'], ['Kids', 'Want kids'], ['Drinking', 'Sometimes']]),
+  person('theo', 'Theo', 34, 'Man', 'Indianapolis, IN', 165, ['Friends', 'Someone to play with'], ['Apex Legends', 'Hades'], ['PlayStation', 'PC'], 'Nord', '/_blob/5f7d98a68c1d29fb8d4021840f022b5a', false,
+    'New dad energy without the kid: in bed by midnight, very into soup. Looking for a calm Apex squad that laughs when we lose.', [['Pets', 'Dog'], ['Kids', 'Open to kids'], ['Drinking', 'Sober']]),
+  person('priya', 'Priya', 26, 'Woman', 'Columbus, OH', 275, ['Dating'], ["Baldur's Gate 3", 'Stardew Valley', 'D&D'], ['PC'], 'Gruvbox', '/_blob/2f513c9101139c471b17f1e32091f60b', true,
+    "Grad student on my third Baldur's Gate playthrough and my first thesis draft. Guess which is going better.", [['Pets', 'No pets'], ['Kids', 'Not sure'], ['Drinking', 'Sometimes']]),
+  person('devon', 'Devon', 31, 'Man', 'Atlanta, GA', 590, ['Someone to play with', 'Dating'], ['Apex Legends', 'Mario Kart', 'Hades'], ['Xbox', 'PC'], 'Retro 82', '/_blob/78f8615653cbf03fc87cfdf5c8c6b23d', true,
+    'Sound engineer, so yes, my mic is good. I call out everything and I never rage quit.', [['Pets', 'Dog'], ['Kids', 'Want kids'], ['Drinking', 'Sometimes']]),
+  person('kai', 'Kai', 28, 'Nonbinary', 'Denver, CO', 920, ['Friends', 'Dating'], ['Stardew Valley', 'Overcooked', 'Mario Kart'], ['Switch', 'PC'], 'Catppuccin Latte', '/_blob/9d12d195aa8cfe6e91bdd37449b41e6b', false,
+    'I draw comics and grow pumpkins, both on screen and off. Best friend material, possibly more.', [['Pets', 'Other pets'], ['Kids', "Don't want kids"], ['Drinking', 'Never']]),
+  person('june', 'June', 25, 'Woman', 'Seattle, WA', 1740, ['Friends', 'Someone to play with'], ['Catan', 'Stardew Valley', "Baldur's Gate 3"], ['PC', 'Tabletop'], 'Tokyo Night', '/_blob/c80d5b2896e1808014751aa2225a99a5', false,
+    "I collect board games faster than I can find people to play them with. Help me with this problem.", [['Pets', 'Cat'], ['Kids', 'Open to kids'], ['Drinking', 'Never']])
+];
+const ALBUM = {
+  maya: [['/_blob/617d2faae94fe6520073ec45a2816cd9', 'Me, on a good hair day', 'Maya smiling in front of a bookshelf'], ['/_blob/5a374112c4fd978799c783b25eff63bf', 'Game night. I lost by one point.', 'A hex tile board game on a wooden table'],
+    ['/_blob/775a7c74d764d81312a40440a3e901cc', 'Biscuit, helping me work from home', 'An orange cat asleep on a keyboard'], ['/_blob/042fbeb2fde290105a80999805537b2f', 'My whole Sunday', 'Hands holding a game console on a couch']]
+};
+const list = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const REASONS = ['Fake profile', 'Unwanted messages', 'Offensive photo or text', 'Seems under 18', 'Something else'];
+
+class Component extends DCLogic {
+  state = {
+    width: 0, screen: null, who: 'maya', photo: 0, q: '', dist: 'any', platform: 'any', min: '18', max: '45', goal: 'Anyone', games: [],
+    show: 'any', filters: false, kind: 'games', mode: 'All', menu: false, me: ALEX, edit: null, isNew: false, gameQ: '', hobbyQ: '', saveErr: '', note: '',
+    auth: 'signup', acct: { name: '', email: '', pass: '', birth: '' }, authErr: '', authInfo: '', reported: {}, blocked: {}, toast: null, tab: 'inbox', open: undefined, draft: '', quote: null,
+    threads: [
+      { id: 'rosa', kind: 'inbox', unread: false, time: '6:42 PM', msgs: [
+        { me: true, text: 'Is that a full wall of board games behind you?', photo: '/_blob/3c9d8a65a358d86efd86471e4eab3649', time: 'Yesterday' },
+        { text: 'Half of it. The other half is cookbooks pretending to be board games.', time: 'Yesterday' },
+        { me: true, text: "Okay, important question. Catan: do you trade, or do you hold grudges?", time: '6:30 PM' },
+        { text: 'Both. I trade you wheat and remember it forever.', time: '6:38 PM' },
+        { text: "There's a game cafe near Logan Square with a huge Catan table. Saturday?", time: '6:42 PM' }] },
+      { id: 'marcus', kind: 'inbox', unread: true, time: '4:10 PM', msgs: [
+        { me: true, text: 'Six years and no villain? Who are they, the bartender?', time: '3:55 PM' },
+        { text: "I can't believe you got that in one guess.", time: '4:10 PM' }] },
+      { id: 'kai', kind: 'inbox', unread: false, time: 'Tuesday', msgs: [
+        { text: 'Pumpkin update: one is now bigger than my head.', time: 'Tuesday' },
+        { me: true, text: 'Please send proof, with your head for scale.', time: 'Tuesday' }] },
+      { id: 'devon', kind: 'request', unread: true, time: '7:05 PM', msgs: [
+        { text: "Hey! Saw you play Hades too. What's your go-to weapon? I'm a shield person and I won't apologize.", time: '7:05 PM' }] },
+      { id: 'june', kind: 'request', unread: true, time: 'Monday', msgs: [
+        { text: 'Hi! Do you ever play Catan online? I have a weekend group that needs a fourth.', time: 'Monday' }] }
+    ]
+  };
+  rootRef = (el) => {
+    if (this.ro) { this.ro.disconnect(); this.ro = null; }
+    this.root = el;
+    if (!el) return;
+    this.ro = new ResizeObserver(() => {
+      const w = el.clientWidth;
+      if (w && w !== this.state.width) this.setState({ width: w });
+    });
+    this.ro.observe(el);
+  };
+  logRef = (el) => { this.log = el; if (el) el.scrollTop = el.scrollHeight; };
+  toEnd() { if (this.log) this.log.scrollTop = this.log.scrollHeight; }
+  go(next) {
+    this.setState({ menu: false, toast: null, note: '', authErr: '', authInfo: '', saveErr: '', ...next });
+    setTimeout(() => {
+      if (this.root) this.root.scrollTop = 0;
+      window.scrollTo(0, 0);
+      this.toEnd();
+    }, 30);
+  }
+  view(id) { this.go({ screen: 'profile', who: id, photo: 0 }); }
+  chatWith(id, quote) {
+    const has = this.state.threads.some((t) => t.id === id);
+    const threads = has ? this.state.threads.map((t) => t.id === id ? { ...t, unread: false } : t)
+      : [{ id, kind: 'inbox', outgoing: true, unread: false, time: '', msgs: [] }, ...this.state.threads];
+    const th = threads.find((t) => t.id === id);
+    this.go({ screen: 'chat', threads, open: id, tab: th.kind === 'request' ? 'requests' : 'inbox', quote: quote || null, draft: '' });
+  }
+  change(x) { this.setState({ edit: { ...(this.state.edit || this.state.me), ...x }, saveErr: '', note: '' }); }
+  submitAuth() {
+    const { auth, acct: a } = this.state, fail = (authErr) => this.setState({ authErr, authInfo: '' });
+    if (auth === 'signup' && !a.name.trim()) return fail('Add your first name.');
+    if (!/^\S+@\S+\.\S+$/.test(a.email.trim())) return fail('Enter a full email address, like name@example.com.');
+    if (auth === 'forgot') return this.setState({ authErr: '', authInfo: 'If that address has an account, a reset link is on its way.' });
+    if (auth === 'login') return a.pass ? this.go({ screen: 'search' }) : fail('Enter your password.');
+    if (a.pass.length < 8) return fail('Use at least 8 characters for your password.');
+    if (!a.birth) return fail('Add your birthday.');
+    if (ageOf(a.birth) < 18) return fail('You need to be 18 or older to join.');
+    this.go({ auth: 'sent' });
+  }
+  save() {
+    const s = this.state, ed = s.edit || s.me;
+    if (!ed.name.trim()) return this.setState({ saveErr: 'Add your first name.' });
+    if (!ed.place.trim()) return this.setState({ saveErr: 'Add your city so people can find you.' });
+    if (!ed.goals.length) return this.setState({ saveErr: "Pick what you're looking for." });
+    const done = { me: ed, edit: null, isNew: false, saveErr: '' };
+    if (s.isNew) this.go({ ...done, screen: 'search', show: ed.interest.length === 1 ? ed.interest[0] : 'any', note: 'Your profile is live. Now find someone to say hi to.' });
+    else this.setState({ ...done, note: 'Profile saved.' });
+  }
+  block(id, next) { this.go({ ...next, blocked: { ...this.state.blocked, [id]: true }, toast: id }); }
+  send(id) {
+    const text = this.state.draft.trim();
+    if (!text) return;
+    const m = { me: true, text, photo: this.state.quote, time: 'Just now' };
+    const th = this.state.threads.find((t) => t.id === id);
+    const done = { ...th, kind: 'inbox', unread: false, time: 'Just now', msgs: [...th.msgs, m] };
+    this.setState({ draft: '', quote: null, tab: 'inbox', open: id, threads: [done, ...this.state.threads.filter((t) => t.id !== id)] });
+    setTimeout(() => this.toEnd(), 30);
+  }
+  dress(p) {
+    const shared = p.id === 'me' ? [] : p.games.filter((g) => this.state.me.games.includes(g));
+    const miText = p.mi ? p.mi.toLocaleString('en-US') + ' miles' : '', hobbies = p.hobbies || HOBBIES[p.id];
+    const who = p.gender === 'Nonbinary' ? 'Nonbinary person' : p.gender;
+    const t = themeOf(p.theme);
+    return { ...p, ...SHELF[p.id], t, tint: t.band, hobbies, hasHobbies: hobbies.length > 0, line: [who, p.place].filter(Boolean).join(' in ') + (miText ? ', about ' + miText + ' away' : ''), where: p.place + ', ' + miText.replace('miles', 'mi'), alt: 'Portrait of ' + p.name,
+      goalText: p.goals.length ? 'Looking for ' + list(p.goals.map((g) => GOAL[g])).replace(/ and /, ' or ') : '',
+      playText: shared.length ? 'You both play ' + list(shared) : p.games.length ? 'Plays ' + list(p.games) : 'No games on the shelf yet',
+      facts: [['Plays on', list(p.platforms)], ...p.more].filter((f) => f[1]).map(([k, v]) => ({ k, v })),
+      view: () => this.view(p.id) };
+  }
+  renderVals() {
+    const s = this.state, phone = !!this.props.phone;
+    const narrow = phone || (s.width > 0 && s.width < 900);
+    const screen = s.screen || this.props.start || 'search';
+    const ink = '#2d1b2e', chip = (on) => ({ on, bg: on ? ink : '#ffd0dc', fg: on ? '#ffffff' : ink });
+    const all = PEOPLE.filter((p) => !s.blocked[p.id]);
+    const q = s.q.trim().toLowerCase();
+    const lo = Number(s.min) || 18, hi = Number(s.max) || 99;
+    const found = all.filter((p) => (!q || (p.name + ' ' + p.place + ' ' + p.games.join(' ') + ' ' + HOBBIES[p.id].join(' ') + ' ' + Object.values(SHELF[p.id]).flat().join(' ')).toLowerCase().includes(q))
+      && (s.show === 'any' || p.gender === s.show) && (s.dist === 'any' || p.mi <= Number(s.dist)) && (s.platform === 'any' || p.platforms.includes(s.platform))
+      && p.age >= lo && p.age <= hi && (s.goal === 'Anyone' || p.goals.includes(s.goal)) && s.games.every((g) => p.games.includes(g)));
+    const active = s.games.length + (s.show !== 'any') + (s.goal !== 'Anyone') + (s.dist !== 'any') + (s.platform !== 'any') + (lo !== 18 || hi !== 45);
+    const set = (k) => (e) => this.setState({ [k]: e.target.value });
+
+    const ed = s.edit || s.me, isMe = s.who === 'me';
+    const who = this.dress(isMe ? { ...ed, id: 'me', age: ageOf(ed.birth), more: [['Pets', ed.pets], ['Kids', ed.kids], ['Drinking', ed.drinking]] } : PEOPLE.find((p) => p.id === s.who));
+    const album = isMe ? (ed.photos.length ? ed.photos : [null]).map((src) => [src, '', 'Your photo']) : ALBUM[who.id] || [[who.img, '', who.alt]];
+    const tog = (k, v, max) => () => this.change({ [k]: ed[k].includes(v) ? ed[k].filter((x) => x !== v) : ed[k].length < (max || 99) ? [...ed[k], v] : ed[k] });
+    const soft = (on) => ({ on, bg: on ? ink : '#f1e6ed', fg: on ? '#ffffff' : ink });
+    const picks = (k, all, max) => all.map((v) => ({ label: v, ...soft(ed[k].includes(v)), pick: tog(k, v, max) }));
+    const setEd = (k) => (e) => this.change({ [k]: e.target.value });
+    const setAcct = (k) => (e) => this.setState({ acct: { ...this.state.acct, [k]: e.target.value }, authErr: '' });
+    const edT = themeOf(ed.theme), kind = KINDS.find((k) => k.id === s.kind), mine = ed[kind.id], pool = kind.id === 'games' ? CATALOG : MEDIA[kind.id];
+    const gq = s.gameQ.trim(), known = pool.filter((g) => !mine.includes(g) && g.toLowerCase().includes(gq.toLowerCase()));
+    const exact = [...pool, ...mine].some((g) => g.toLowerCase() === gq.toLowerCase());
+    const addGame = (g) => { if (mine.length < kind.max) { this.change({ [kind.id]: [...mine, g] }); this.setState({ gameQ: '' }); } };
+    const gamePicks = [...known.slice(0, 8).map((g) => ({ label: g, ...soft(false), pick: () => addGame(g) })), ...(gq && !exact ? [{ label: 'Add "' + gq + '"', ...soft(true), pick: () => addGame(gq) }] : [])];
+    let at = 0;
+    const shelves = KINDS.map((k) => { const names = who[k.id], spines = spinesFor(k, names, who.t, at); at += names.length; return { label: k.label, spines }; }).filter((x) => x.spines.length);
+    at = 0;
+    const myShelves = KINDS.map((k) => {
+      const names = ed[k.id], full = spinesFor(k, names, edT, at).map((x) => ({ ...x, aria: 'Take ' + x.name + ' off your shelf', border: '0 solid', pick: tog(k.id, x.name) }));
+      at += names.length;
+      const gaps = Array.from({ length: k.max - names.length }, () => ({ name: '', aria: 'Empty spot: add a ' + k.one, bg: 'transparent', fg: edT.fg, h: k.base - 14 + 'px', size: '16px', border: '2px dashed ' + edT.soft,
+        pick: () => { this.setState({ kind: k.id, gameQ: '' }); const el = document.getElementById('e-game'); if (el) el.focus(); } }));
+      return { label: k.label + ', ' + names.length + ' of ' + k.max, spines: [...full, ...gaps] };
+    });
+    const also = isMe ? [] : ['movies', 'shows', 'books'].flatMap((k) => who[k].filter((x) => s.me[k].includes(x)));
+    const dirty = !!s.edit && JSON.stringify(s.edit) !== JSON.stringify(s.me);
+    const auth = s.auth, isAuth = screen === 'signup';
+    const shot = album[s.photo] || album[0];
+
+    const threads = s.threads.filter((t) => !s.blocked[t.id]);
+    let open = s.open === undefined ? (narrow ? this.props.thread || null : 'rosa') : s.open;
+    const th = threads.find((t) => t.id === open) || null;
+    const chat = this.dress(PEOPLE.find((p) => p.id === (th ? th.id : 'rosa')));
+    const requests = threads.filter((t) => t.kind === 'request');
+    const inbox = threads.filter((t) => t.kind === 'inbox' && (t.msgs.length || t.id === open));
+    const shown = s.tab === 'requests' ? requests : inbox;
+    const unread = threads.filter((t) => t.unread).length;
+    const tab = (id, label) => ({ label, on: s.tab === id, bg: s.tab === id ? ink : 'transparent', fg: s.tab === id ? '#ffffff' : ink, pick: () => this.setState({ tab: id }) });
+
+    return {
+      rootRef: this.rootRef, logRef: this.logRef, narrow, wide: !narrow,
+      rootH: phone ? '844px' : 'auto', rootMin: phone ? '0' : '100vh', rootFlow: phone ? 'auto' : 'visible',
+      gutter: narrow ? '16px' : '40px', bandPad: narrow ? '20px' : '32px', h1: narrow ? '32px' : '46px', cardGap: narrow ? '24px 14px' : '32px 20px',
+      isSearch: screen === 'search', isProfile: screen === 'profile', isChat: screen === 'chat',
+      navSearchBg: screen === 'search' || (screen === 'profile' && !isMe) ? '#5a4159' : 'transparent', navEditBg: screen === 'edit' || (screen === 'profile' && isMe) ? '#5a4159' : 'transparent', navPad: narrow ? '10px' : '16px', navEditLabel: narrow ? 'Profile' : 'My profile', goEdit: () => this.go({ screen: 'edit' }), navChatBg: screen === 'chat' ? '#5a4159' : 'transparent',
+      goSearch: () => this.go({ screen: 'search' }), goChat: () => this.go({ screen: 'chat', open: narrow ? null : open }),
+      hasUnread: unread > 0, unreadCount: unread,
+      toast: !!s.toast || !!s.note, canUndo: !!s.toast, toastText: s.note ? s.note : s.toast ? PEOPLE.find((p) => p.id === s.toast).name + " is blocked. You won't see each other anymore." : '',
+      undoBlock: () => this.setState({ blocked: { ...s.blocked, [s.toast]: false }, toast: null }),
+
+      show: s.show, setShow: set('show'), q: s.q, setQ: set('q'), dist: s.dist, setDist: set('dist'), platform: s.platform, setPlatform: set('platform'),
+      min: s.min, setMin: set('min'), max: s.max, setMax: set('max'),
+      filtersOpen: s.filters, showFilters: !narrow || s.filters, toggleFilters: () => this.setState({ filters: !s.filters }),
+      filterLabel: active ? 'Filters (' + active + ')' : 'Filters',
+      goalChips: ['Anyone', 'Dating', 'Friends', 'Someone to play with'].map((label) => ({ label, ...chip(s.goal === label), pick: () => this.setState({ goal: label }) })),
+      gameChips: GAMES.map((label) => ({ label, ...chip(s.games.includes(label)),
+        pick: () => this.setState({ games: s.games.includes(label) ? s.games.filter((g) => g !== label) : [...s.games, label] }) })),
+      results: found.map((p) => this.dress(p)), noResults: !found.length,
+      countText: found.length === 1 ? '1 person, nearest first' : found.length + ' people, nearest first',
+      clearFilters: () => this.setState({ show: 'any', q: '', dist: 'any', platform: 'any', min: '18', max: '45', goal: 'Anyone', games: [] }),
+
+      isAuth, signedIn: !isAuth, isEdit: screen === 'edit', isSignup: auth === 'signup', isLogin: auth === 'login', isSent: auth === 'sent', askEmail: auth !== 'sent', askPass: auth === 'signup' || auth === 'login',
+      switchLabel: auth === 'login' ? 'Create account' : 'Log in', switchAuth: () => this.go({ auth: auth === 'login' ? 'signup' : 'login' }), forgot: () => this.go({ auth: 'forgot' }),
+      authTitle: { signup: 'Create your account', login: 'Welcome back', forgot: 'Reset your password', sent: 'Check your email' }[auth], authAction: { signup: 'Create account', login: 'Log in', forgot: 'Send a reset link', sent: '' }[auth],
+      passLabel: auth === 'login' ? 'Password' : 'Password (8 characters or more)', passAuto: auth === 'login' ? 'current-password' : 'new-password',
+      authErr: s.authErr, authInfo: s.authInfo, submitAuth: () => this.submitAuth(), authKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.submitAuth(); } },
+      resend: () => this.setState({ authInfo: 'Sent again. It can take a minute to arrive.' }),
+      openLink: () => this.go({ screen: 'edit', auth: 'signup', isNew: true, edit: null, threads: [], open: null, me: { ...BLANK, name: s.acct.name.trim(), birth: s.acct.birth } }),
+      acctName: s.acct.name, setAcctName: setAcct('name'), acctEmail: s.acct.email, setAcctEmail: setAcct('email'), acctPass: s.acct.pass, setAcctPass: setAcct('pass'), acctBirth: s.acct.birth, setAcctBirth: setAcct('birth'),
+      authPad: narrow ? '18px' : '48px', authGap: narrow ? '16px' : '40px 72px', authH1: narrow ? '34px' : '72px', picH: narrow ? '104px' : '290px', authFlex: narrow ? '1 1 100%' : '0 1 420px', authCard: narrow ? '18px' : '28px',
+
+      ed, editTitle: s.isNew ? 'Hi ' + s.me.name + ", let's set up your profile" : 'My profile', editIntro: s.isNew ? 'Only your city and what you are looking for are required. You can change everything later.' : 'This is what people see when they find you.',
+      setName: setEd('name'), setGender: setEd('gender'), setPlace: setEd('place'), setBio: setEd('bio'), setPets: setEd('pets'), setKids: setEd('kids'), setDrinking: setEd('drinking'),
+      tiles: [0, 1, 2, 3, 4, 5].map((i) => { const src = ed.photos[i] || null; return { src, empty: !src, first: !!src && i === 0, col: i ? 'auto' : 'span 2', row: i ? 'auto' : 'span 2', label: i ? 'Make this your main photo' : 'Your main photo',
+        main: () => this.change({ photos: [src, ...ed.photos.filter((x) => x !== src)] }), remove: () => this.change({ photos: ed.photos.filter((x) => x !== src) }) }; }),
+      addPhotos: (e) => { this.change({ photos: [...ed.photos, ...[...e.target.files].map((f) => URL.createObjectURL(f))].slice(0, 6) }); e.target.value = ''; },
+      edT, shelfPad: narrow ? '6px' : '20px', myShelves, findLabel: 'Find a ' + kind.one + ' to add', gameQ: s.gameQ, setGameQ: set('gameQ'), gamePicks,
+      shelfRoom: mine.length < kind.max, shelfFull: mine.length < kind.max ? '' : 'That is all ' + kind.max + ' of your ' + kind.label.replace('Games', 'games').replace('Movies', 'movies').replace('Books', 'books') + '. Take one off to swap it.',
+      kindChips: KINDS.map((k) => ({ label: k.label, ...soft(k.id === s.kind), pick: () => this.setState({ kind: k.id, gameQ: '' }) })),
+      gameKey: (e) => { if (e.key === 'Enter' && gq && gamePicks.length) { e.preventDefault(); gamePicks[0].pick(); } },
+      modeChips: ['All', 'Light', 'Dark'].map((m) => ({ label: m, ...soft(m === s.mode), pick: () => this.setState({ mode: m }) })),
+      themeCards: THEMES.filter((t) => s.mode === 'All' || t.mode === s.mode).map((t) => ({ ...t, on: t === edT, ring: t === edT ? '0 0 0 3px #ffffff, 0 0 0 6px ' + ink : '0 0 0 1px #947f90',
+        bars: t.spines.map((c, i) => ({ bg: c[0], h: [26, 20, 30, 23, 28, 19, 25][i % 7] + 'px' })), pick: () => this.change({ theme: t.name }) })),
+      platformChips: picks('platforms', ['PC', 'Switch', 'PlayStation', 'Xbox', 'Mobile', 'Tabletop']), myGoals: picks('goals', ['Dating', 'Friends', 'Someone to play with']),
+      myInterest: [['Women', 'Woman'], ['Men', 'Man'], ['Nonbinary people', 'Nonbinary']].map(([label, v]) => ({ label, ...soft(ed.interest.includes(v)), pick: tog('interest', v) })),
+      hobbyChips: picks('hobbies', [...HOBBY_LIST, ...ed.hobbies.filter((h) => !HOBBY_LIST.includes(h))]), hobbyQ: s.hobbyQ, setHobbyQ: set('hobbyQ'),
+      hobbyKey: (e) => { const h = s.hobbyQ.trim(); if (e.key !== 'Enter' || !h) return; e.preventDefault(); if (!ed.hobbies.includes(h)) this.change({ hobbies: [...ed.hobbies, h] }); this.setState({ hobbyQ: '' }); },
+      saveNote: s.saveErr || (dirty && !s.isNew ? 'You have unsaved changes.' : ''), saveLabel: s.isNew ? 'Save and start searching' : 'Save', save: () => this.save(),
+      preview: () => this.go({ screen: 'profile', who: 'me', photo: 0 }), isMe, notMe: !isMe, backLabel: isMe ? 'Back to editing' : 'Back to search', goBack: () => this.go({ screen: isMe ? 'edit' : 'search' }),
+
+      who, noPhoto: !shot[0], bigPhoto: shot[0], caption: shot[1], bigAlt: shot[2], manyPhotos: album.length > 1,
+      thumbs: album.map((a, i) => ({ src: a[0], label: 'Show photo: ' + a[2], on: i === s.photo, ring: i === s.photo ? '0 0 0 4px ' + who.t.fg : 'none', pick: () => this.setState({ photo: i }) })),
+      shelves, alsoText: also.length ? 'You both love ' + list([...new Set(also)]) : '', headFg: narrow ? who.t.fg : who.t.onBand, headBg: narrow ? who.t.bg : who.t.band,
+      tintH: narrow ? '300px' : '330px', headMin: narrow ? '0' : '262px', photoMax: narrow ? '100%' : '460px', colGap: narrow ? '0' : '56px', nameSize: narrow ? '44px' : '64px',
+      messageWho: () => this.chatWith(who.id), askPhoto: () => this.chatWith(who.id, shot[0]),
+      menu: s.menu, toggleMenu: () => this.setState({ menu: !s.menu }), reported: !!s.reported[who.id], reporting: !s.reported[who.id],
+      reasons: REASONS.map((label) => ({ label, pick: () => this.setState({ reported: { ...s.reported, [who.id]: true } }) })),
+      blockWho: () => this.block(who.id, { screen: 'search' }),
+
+      chatPad: narrow ? (th ? '0' : '20px 16px') : '32px 40px 40px', listFlex: narrow ? '1 1 0' : '0 0 340px', threadR: narrow ? '0' : '24px', threadH: phone ? '100%' : '640px',
+      showList: !narrow || !th, showThread: !!th, noThread: !narrow && !th, closeThread: () => this.setState({ open: null, quote: null, draft: '' }),
+      tabs: [tab('inbox', 'Inbox'), tab('requests', requests.length ? 'Requests (' + requests.length + ')' : 'Requests')], onRequests: s.tab === 'requests',
+      rows: shown.map((t) => {
+        const p = PEOPLE.find((x) => x.id === t.id), m = t.msgs[t.msgs.length - 1];
+        return { name: p.name, img: p.img, time: t.time, last: m ? (m.me ? 'You: ' : '') + m.text : 'New message', weight: t.unread ? 700 : 400, color: t.unread ? ink : '#6b5a6a',
+          bg: th && t.id === th.id ? '#ffe3ea' : 'transparent', pick: () => this.chatWith(t.id) };
+      }),
+      noRows: !shown.length,
+      chat: { ...chat, status: chat.online ? 'Online now' : chat.place },
+      fresh: !!th && !th.msgs.length, isRequest: !!th && th.kind === 'request', outgoing: !!th && !!th.outgoing,
+      msgs: th ? th.msgs.map((m) => ({ text: m.text, time: m.time, photo: m.photo || null, side: m.me ? 'flex-end' : 'flex-start', bg: m.me ? '#ff86a8' : '#ffffff' })) : [],
+      viewChatter: () => this.view(chat.id),
+      decline: () => this.setState({ threads: s.threads.filter((t) => t.id !== chat.id), open: null }),
+      blockChatter: () => this.block(chat.id, { open: null }),
+      quote: s.quote, dropQuote: () => this.setState({ quote: null }), draft: s.draft, setDraft: set('draft'),
+      send: () => this.send(chat.id), draftKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.send(chat.id); } }
+    };
+  }
+}
+</script>
+</body>
+</html>

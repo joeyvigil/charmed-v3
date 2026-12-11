@@ -1,0 +1,52 @@
+# Charmed
+
+A dating site for people who play games. No swiping: you find people by what they play, look at their
+profile, and say hi. This is the third version, rebuilt to run on one small server.
+
+| Part | Made with |
+|---|---|
+| `api/` | Rust, Axum, sqlx |
+| `web/` | React, TypeScript, Vite |
+| Database | Postgres 19 |
+
+**Working now:** sign up, confirm your email, log in, see people, view a profile with its shelf and theme.
+**Next:** editing your profile and photos, then search, then messages.
+
+## Run it
+
+You need Docker. This builds everything and starts the site at http://localhost:8100:
+
+```sh
+docker compose --profile app up -d --build
+dev/seed.py                                  # adds 8 made-up people (needs Python)
+docker compose --profile app logs app        # emails are printed here, including the link to confirm yours
+```
+
+## Work on it
+
+You also need Rust and Node. Stop the packaged site first, because it uses the same port as the API:
+
+```sh
+docker compose --profile app stop app
+docker compose up -d db
+cd api && cargo run          # API on port 8100, creates the tables
+cd web && npm install && npm run dev    # site on http://localhost:5173, updates as you type
+```
+
+Tests:
+
+```sh
+cd api && DATABASE_URL=postgres://charmed:charmed@127.0.0.1:5433/charmed_dev cargo test
+cd web && npm test && npm run build
+```
+
+Each API test makes its own empty database, so your development data is safe.
+
+## Good to know
+
+- Emails are only printed to the log so far. The API refuses to start with an `https://` address until real sending is built.
+- Only the age leaves the API, never the birthdate. Profiles need a login.
+- Passwords are hashed with Argon2. Login and email tokens are stored only as hashes.
+- The settings and their defaults are in `api/src/config.rs`.
+- `web/src/themes.json` holds the 50 profile themes plus the default. `mockups/themes.py` made it and checks that text is readable.
+- `mockups/` holds the design mock-ups the site is built from.

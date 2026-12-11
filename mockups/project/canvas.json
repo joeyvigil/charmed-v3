@@ -1,0 +1,137 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-11T16:27:16Z"
+ },
+ "title": "Charmed v2 mock-ups",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1340,
+   "title": "Search",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Profile.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1420,
+   "title": "Profile",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Chat.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Chat",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneSearch.dc.html": {
+   "x": 0,
+   "y": 1760,
+   "w": 390,
+   "h": 844,
+   "title": "Phone search",
+   "is_interactive": true
+  },
+  "PhoneProfile.dc.html": {
+   "x": 470,
+   "y": 1760,
+   "w": 390,
+   "h": 844,
+   "title": "Phone profile",
+   "is_interactive": true
+  },
+  "PhoneMessages.dc.html": {
+   "x": 940,
+   "y": 1760,
+   "w": 390,
+   "h": 844,
+   "title": "Phone messages",
+   "is_interactive": true
+  },
+  "PhoneChat.dc.html": {
+   "x": 1410,
+   "y": 1760,
+   "w": 390,
+   "h": 844,
+   "title": "Phone chat",
+   "is_interactive": true
+  },
+  "SignUp.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Sign up",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "EditProfile.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 2060,
+   "title": "Edit profile",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "PhoneSignUp.dc.html": {
+   "x": 1880,
+   "y": 1760,
+   "w": 390,
+   "h": 844,
+   "title": "Phone sign up",
+   "is_interactive": true
+  },
+  "PhoneEdit.dc.html": {
+   "x": 2350,
+   "y": 1760,
+   "w": 390,
+   "h": 844,
+   "title": "Phone edit profile",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Profile.dc.html",
+  "Chat.dc.html",
+  "PhoneSearch.dc.html",
+  "PhoneProfile.dc.html",
+  "PhoneMessages.dc.html",
+  "PhoneChat.dc.html",
+  "SignUp.dc.html",
+  "EditProfile.dc.html",
+  "PhoneSignUp.dc.html",
+  "PhoneEdit.dc.html"
+ ],
+ "notes": {
+  "desk": {
+   "x": 0,
+   "y": -260,
+   "text": "On a computer",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "phone": {
+   "x": 0,
+   "y": 1480,
+   "text": "On a phone",
+   "kind": "title1",
+   "maxW": 1800
+  }
+ },
+ "designSystems": []
+}

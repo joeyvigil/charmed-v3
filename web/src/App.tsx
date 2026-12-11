@@ -1,0 +1,102 @@
+import { useEffect } from "react";
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
+import { post } from "./api";
+import { MyProfile, PersonProfile } from "./pages/ProfilePage";
+import { People } from "./pages/People";
+import { Verify } from "./pages/Verify";
+import { Welcome } from "./pages/Welcome";
+import { useSession } from "./session";
+
+export function App() {
+  const { me } = useSession();
+  const { pathname } = useLocation();
+  // The braces matter: newer browsers return a promise from scrollTo, and React would take it for a cleanup function.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="verify" element={<Verify />} />
+        {me ? (
+          <>
+            <Route index element={<People />} />
+            <Route path="me" element={<MyProfile />} />
+            <Route path="people/:id" element={<PersonProfile />} />
+            <Route path="login" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFound />} />
+          </>
+        ) : (
+          <>
+            <Route index element={<Welcome key="signup" mode="signup" />} />
+            <Route path="login" element={<Welcome key="login" mode="login" />} />
+            {/* Members' pages, and anything else: after logging in, you land on the page you wanted. */}
+            <Route path="*" element={<Welcome key="login" mode="login" />} />
+          </>
+        )}
+      </Route>
+    </Routes>
+  );
+}
+
+function Layout() {
+  const { me } = useSession();
+  const { pathname } = useLocation();
+  return (
+    <>
+      <header className="top">
+        <div className="wrap">
+          <Link to="/" className="logo" aria-label="Charmed, home">
+            <img src="/favicon.svg" alt="" width="30" height="30" />
+            <span>Charmed</span>
+          </Link>
+          <nav aria-label="Main">
+            {me ? (
+              <>
+                <NavLink to="/" end>People</NavLink>
+                <NavLink to="/me">My profile</NavLink>
+                <LogOut />
+              </>
+            ) : pathname === "/" ? (
+              <Link to="/login" className="active">Log in</Link>
+            ) : (
+              <Link to="/" className="active">Create account</Link>
+            )}
+          </nav>
+        </div>
+      </header>
+      <Outlet />
+    </>
+  );
+}
+
+function LogOut() {
+  const { clear } = useSession();
+  const navigate = useNavigate();
+  return (
+    <button
+      onClick={async () => {
+        try {
+          await post("/auth/logout");
+        } catch {
+          return; // Still logged in, so don't pretend otherwise.
+        }
+        clear();
+        navigate("/login");
+      }}
+    >
+      Log out
+    </button>
+  );
+}
+
+function NotFound() {
+  return (
+    <main className="notice">
+      <title>Not found | Charmed</title>
+      <h1>There's nothing here</h1>
+      <p>The page may have moved, or the link has a typo.</p>
+      <Link className="primary" to="/">See people</Link>
+    </main>
+  );
+}

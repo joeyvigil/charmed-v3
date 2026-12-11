@@ -1,0 +1,34 @@
+# For your own computer. `docker compose up -d db` is enough while developing; see README.md.
+name: charmed
+
+services:
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: charmed
+      POSTGRES_PASSWORD: charmed
+      POSTGRES_DB: charmed_dev
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U charmed -d charmed_dev
+      interval: 2s
+      retries: 30
+
+  # The whole site as it will run on the server: one program that serves the API and the built website.
+  app:
+    build: .
+    profiles: [app]
+    environment:
+      DATABASE_URL: postgres://charmed:charmed@db:5432/charmed_dev
+      PUBLIC_URL: http://localhost:8100
+    ports:
+      - "127.0.0.1:8100:8100"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db:

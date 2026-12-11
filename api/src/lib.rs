@@ -1,0 +1,109 @@
+mod auth;
+mod config;
+mod email;
+mod error;
+mod limit;
+mod people;
+
+use std::sync::Arc;
+
+use axum::{
+    Json, Router,
+    extract::{DefaultBodyLimit, State},
+    http::{HeaderName, HeaderValue, header},
+    routing::{get, post},
+};
+use sqlx::PgPool;
+use tower_http::{
+    compression::CompressionLayer,
+    services::{ServeDir, ServeFile},
+    set_header::SetResponseHeaderLayer,
+    trace::TraceLayer,
+};
+
+pub use config::Config;
+pub use email::{Mail, Mailer};
+
+#[derive(Clone)]
+pub struct App(Arc<Inner>);
+
+pub struct Inner {
+    db: PgPool,
+    config: Config,
+    pub mailer: Mailer,
+    limits: limit::Limits,
+    /// Hashing a password takes about 19 MB. Two at a time keeps a burst of logins from filling a small server.
+    hashing: tokio::sync::Semaphore,
+}
+
+impl std::ops::Deref for App {
+    type Target = Inner;
+    fn deref(&self) -> &Inner {
+        &self.0
+    }
+}
+
+impl App {
+    pub fn new(db: PgPool, config: Config) -> Self {
+        App(Arc::new(Inner {
+            db,
+            config,
+            mailer: Mailer::default(),
+            limits: limit::Limits::default(),
+            hashing: tokio::sync::Semaphore::new(2),
+        }))
+    }
+}
+
+pub fn router(app: App) -> Router {
+    let api = Router::new()
+        .route("/health", get(health))
+        .route("/auth/signup", post(auth::signup))
+        .route("/auth/resend", post(auth::resend))
+        .route("/auth/verify", post(auth::verify))
+        .route("/auth/login", post(auth::login))
+        .route("/auth/logout", post(auth::logout))
+        .route("/me", get(people::me))
+        .route("/people", get(people::list))
+        .route("/people/{id}", get(people::show))
+        .fallback(|| async { error::Error::NotFound })
+        .layer(DefaultBodyLimit::max(64 * 1024))
+        // Everything here depends on who is asking.
+        .layer(header_layer(header::CACHE_CONTROL, "no-store"));
+
+    let web = &app.config.web_dir;
+    let assets = Router::new()
+        .fallback_service(ServeDir::new(web.join("assets")))
+        .layer(header_layer(
+            header::CACHE_CONTROL,
+            "public, max-age=31536000, immutable",
+        ));
+    // Any other path is a page of the website, which picks the screen itself.
+    let site = ServeDir::new(web).fallback(ServeFile::new(web.join("index.html")));
+
+    Router::new()
+        .nest("/api", api)
+        .nest("/assets", assets)
+        .fallback_service(site)
+        .layer(header_layer(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
+        .layer(header_layer(header::REFERRER_POLICY, "same-origin"))
+        .layer(header_layer(
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; \
+             object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        ))
+        .layer(CompressionLayer::new())
+        .layer(TraceLayer::new_for_http())
+        .with_state(app)
+}
+
+/// Adds a header unless the response already set it.
+fn header_layer(name: HeaderName, value: &'static str) -> SetResponseHeaderLayer<HeaderValue> {
+    SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value))
+}
+
+/// Fails if the database can't answer, so a deploy or monitor notices.
+async fn health(State(app): State<App>) -> error::Result<Json<serde_json::Value>> {
+    sqlx::query("select 1").execute(&app.db).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
