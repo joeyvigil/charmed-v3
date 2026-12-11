@@ -1,5 +1,5 @@
 import { type InputHTMLAttributes, useEffect, useRef, useState } from "react";
-import { Link, useNavigationType, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
 import { ApiError, get, type Me, messageOf, type Profile, photoUrl } from "../api";
 import { GENDER_NAMES, GENDERS, GOALS, PLATFORMS, TITLES } from "../options";
 import { goalText, list, playText, themeOf } from "../profile";
@@ -12,6 +12,7 @@ export function People() {
   const [open, setOpen] = useState(false);
   const { found, busy, error, more } = useSearch(apiQuery(filters, me), me.id);
   const active = filterCount(filters, me);
+  const note: string | undefined = useLocation().state?.note;
 
   const change = (edit: (next: URLSearchParams) => void) =>
     setFilters((now) => { const next = new URLSearchParams(now); edit(next); return next; }, { replace: true, preventScrollReset: true });
@@ -84,6 +85,7 @@ export function People() {
         </div>
       </section>
       <div className="wrap results" aria-busy={busy}>
+        {note && <p className="hint" role="status">{note}</p>}
         {!me.city && <p className="hint">Nobody can see you yet. <Link to="/me/edit">Set up your profile</Link></p>}
         {error && <p className="problem" role="alert">{error}</p>}
         <h2 aria-live="polite">{found && found.total > 0 && `${found.total.toLocaleString("en-US")} ${found.total === 1 ? "person" : "people"}`}</h2>

@@ -760,7 +760,7 @@ async fn ordering_and_removing_photos(db: PgPool) {
 }
 
 /// Adds people without going through sign-up. Everyone is 30 and looking for friends unless `more` says otherwise.
-async fn add(site: &Site, name: &str, city: &str, more: Value) {
+async fn add(site: &Site, name: &str, city: &str, more: Value) -> String {
     let cookie = site.member(name).await;
     let mut body = edit();
     body["name"] = name.into();
@@ -770,6 +770,7 @@ async fn add(site: &Site, name: &str, city: &str, more: Value) {
     }
     let res = site.put("/me", &cookie, body).await;
     assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+    cookie
 }
 
 #[sqlx::test]
@@ -862,5 +863,413 @@ async fn searching(db: PgPool) {
     assert_eq!(
         site.get("/places?q=richardso", &sam).await.body[0],
         "Richardson, TX"
+    );
+}
+
+async fn id_of(site: &Site, cookie: &str) -> String {
+    site.get("/me", cookie).await.body["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+async fn say(site: &Site, from: &str, to: &str, body: &str) -> Reply {
+    site.send(
+        "POST",
+        &format!("/messages/{to}"),
+        Some(from),
+        Some(json!({ "body": body })),
+    )
+    .await
+}
+
+async fn act(site: &Site, who: &str, path: &str) -> StatusCode {
+    site.send("POST", path, Some(who), None).await.status
+}
+
+fn bodies(thread: &Value) -> Vec<(&str, bool)> {
+    let list = thread["messages"].as_array().unwrap();
+    list.iter()
+        .map(|m| (m["body"].as_str().unwrap(), m["mine"].as_bool().unwrap()))
+        .collect()
+}
+
+#[sqlx::test]
+async fn a_first_message_is_a_request_until_answered(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let (sam_id, ana_id) = (id_of(&site, &sam).await, id_of(&site, &ana).await);
+    assert_eq!(site.get("/messages", &sam).await.body, json!([]));
+    assert_eq!(
+        site.get(&format!("/messages/{ana_id}"), &sam).await.body["messages"],
+        json!([])
+    );
+
+    for text in [
+        "Hi!",
+        "Do you play Catan?",
+        "  I have a group\n\non Fridays ",
+    ] {
+        assert_eq!(
+            say(&site, &sam, &ana_id, text).await.status,
+            StatusCode::CREATED
+        );
+    }
+    let res = say(&site, &sam, &ana_id, "Hello?").await;
+    assert_eq!(
+        res.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "three before a reply"
+    );
+    assert_eq!(
+        res.body["message"],
+        "Wait for Ana to reply before you send more."
+    );
+
+    let mine = &site.get("/messages", &sam).await.body[0];
+    assert_eq!(
+        (
+            &mine["name"],
+            &mine["waiting"],
+            &mine["request"],
+            &mine["unread"]
+        ),
+        (&json!("Ana"), &json!(true), &json!(false), &json!(0))
+    );
+    let theirs = &site.get("/messages", &ana).await.body[0];
+    assert_eq!(
+        (&theirs["id"], &theirs["request"], &theirs["unread"]),
+        (&json!(sam_id), &json!(true), &json!(3))
+    );
+    assert_eq!(theirs["last"]["body"], "I have a group\n\non Fridays");
+    assert_eq!(site.get("/messages/unread", &ana).await.body, 1);
+
+    let thread = site.get(&format!("/messages/{sam_id}"), &ana).await.body;
+    assert_eq!(bodies(&thread)[0], ("Hi!", false));
+    assert_eq!(
+        site.get("/messages/unread", &ana).await.body,
+        0,
+        "opening it read it"
+    );
+
+    assert_eq!(
+        say(&site, &ana, &sam_id, "Yes! Fridays work").await.status,
+        StatusCode::CREATED
+    );
+    let thread = site.get(&format!("/messages/{ana_id}"), &sam).await.body;
+    assert_eq!(
+        (&thread["request"], &thread["waiting"]),
+        (&json!(false), &json!(false))
+    );
+    assert_eq!(
+        bodies(&thread).last().unwrap(),
+        &("Yes! Fridays work", false)
+    );
+    assert_eq!(
+        say(&site, &sam, &ana_id, "Great").await.status,
+        StatusCode::CREATED,
+        "no limit after a reply"
+    );
+
+    let long = "x".repeat(2001);
+    for (body, why) in [
+        ("   ", "empty"),
+        (long.as_str(), "too long"),
+        ("you f4ggot", "a blocked word"),
+    ] {
+        assert_eq!(
+            say(&site, &sam, &ana_id, body).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{why}"
+        );
+    }
+    assert_eq!(
+        say(&site, &sam, &sam_id, "me").await.status,
+        StatusCode::NOT_FOUND,
+        "not to yourself"
+    );
+    let res = site
+        .send(
+            "POST",
+            &format!("/messages/{ana_id}"),
+            None,
+            Some(json!({ "body": "hi" })),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn older_messages_come_in_pages(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let ana_id = id_of(&site, &ana).await;
+    say(&site, &sam, &ana_id, "0").await;
+    sqlx::query("insert into messages (conversation, sender, body) select id, $1, n::text from conversations, generate_series(1, 69) n")
+        .bind(uuid::Uuid::parse_str(&ana_id).unwrap())
+        .execute(&site.db)
+        .await
+        .unwrap();
+    let newest = site.get(&format!("/messages/{ana_id}"), &sam).await.body;
+    assert_eq!((bodies(&newest).len(), &newest["more"]), (60, &json!(true)));
+    assert_eq!(bodies(&newest)[59].0, "69");
+    let first = newest["messages"][0]["id"].as_i64().unwrap();
+    let older = site
+        .get(&format!("/messages/{ana_id}?before={first}"), &sam)
+        .await
+        .body;
+    assert_eq!(
+        (bodies(&older).len(), bodies(&older)[0], &older["more"]),
+        (10, ("0", true), &json!(false))
+    );
+}
+
+#[sqlx::test]
+async fn declining_ends_a_request(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let (sam_id, ana_id) = (id_of(&site, &sam).await, id_of(&site, &ana).await);
+    say(&site, &sam, &ana_id, "Hi").await;
+    let status = act(&site, &sam, &format!("/messages/{ana_id}/decline")).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "only the person asked can decline"
+    );
+    assert_eq!(
+        act(&site, &ana, &format!("/messages/{sam_id}/decline")).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(site.get("/messages", &ana).await.body, json!([]));
+    assert_eq!(site.get("/messages", &sam).await.body[0]["ended"], true);
+    assert_eq!(
+        say(&site, &sam, &ana_id, "Please?").await.body["message"],
+        "This conversation has ended."
+    );
+    assert_eq!(
+        say(&site, &ana, &sam_id, "Hi").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+}
+
+#[sqlx::test]
+async fn blocking_hides_both_people_everywhere(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let (sam_id, ana_id) = (id_of(&site, &sam).await, id_of(&site, &ana).await);
+    say(&site, &sam, &ana_id, "Hi").await;
+    say(&site, &ana, &sam_id, "Hey").await;
+    assert_eq!(
+        act(&site, &ana, &format!("/people/{sam_id}/block")).await,
+        StatusCode::NO_CONTENT
+    );
+    for (me, other) in [(&sam, &ana_id), (&ana, &sam_id)] {
+        assert_eq!(site.get("/people", me).await.body["total"], 0);
+        assert_eq!(
+            site.get(&format!("/people/{other}"), me).await.status,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(site.get("/messages", me).await.body, json!([]));
+        assert_eq!(
+            site.get(&format!("/messages/{other}"), me).await.status,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            say(&site, me, other, "Hello?").await.status,
+            StatusCode::NOT_FOUND
+        );
+    }
+}
+
+#[sqlx::test]
+async fn fifteen_new_conversations_a_day(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    sqlx::raw_sql(
+        "insert into users (email, password_hash, email_verified_at)
+             select 'p' || n || '@example.com', 'none', now() from generate_series(1, 16) n;
+         insert into profiles (user_id, name, birthdate, city, looking_for)
+             select id, 'P', '1990-01-01', 'Austin, TX', '{Friends}' from users where email like 'p%@example.com';",
+    )
+    .execute(&site.db)
+    .await
+    .unwrap();
+    let people: Vec<String> =
+        sqlx::query_scalar("select id::text from users where email like 'p%@example.com'")
+            .fetch_all(&site.db)
+            .await
+            .unwrap();
+    let tries = people.iter().map(|p| say(&site, &sam, p, "Hi"));
+    let results = futures_util::future::join_all(tries).await;
+    assert_eq!(
+        results
+            .iter()
+            .filter(|r| r.status == StatusCode::CREATED)
+            .count(),
+        15,
+        "even all at once"
+    );
+    // Older ones stop counting after a day, and conversations already started never count.
+    sqlx::query("update conversations set created_at = now() - interval '25 hours'")
+        .execute(&site.db)
+        .await
+        .unwrap();
+    for p in &people[14..] {
+        assert_eq!(
+            say(&site, &sam, p, "Hi again").await.status,
+            StatusCode::CREATED
+        );
+    }
+}
+
+#[sqlx::test]
+async fn who_can_write_to_whom(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let new = site.member("new").await;
+    let (sam_id, new_id) = (id_of(&site, &sam).await, id_of(&site, &new).await);
+    assert_eq!(
+        say(&site, &sam, &new_id, "Hi").await.status,
+        StatusCode::NOT_FOUND,
+        "an unfinished profile can't be found"
+    );
+    assert_eq!(
+        say(&site, &new, &sam_id, "Hi").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "finish your own first"
+    );
+    assert_eq!(site.get("/messages", &sam).await.body, json!([]));
+}
+
+#[sqlx::test]
+async fn asking_about_a_photo(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let ana_id = id_of(&site, &ana).await;
+    let mut ids = vec![];
+    for who in [&ana, &sam] {
+        let res = site
+            .upload(who, "image/png", picture(300, 300, image::ImageFormat::Png))
+            .await;
+        ids.push(res.body["id"].as_str().unwrap().to_owned());
+    }
+    let (hers, his) = (&ids[0], &ids[1]);
+    for (photo, status) in [
+        (his, StatusCode::UNPROCESSABLE_ENTITY),
+        (hers, StatusCode::CREATED),
+    ] {
+        let body = json!({ "body": "Where is this?", "photo": photo });
+        let res = site
+            .send(
+                "POST",
+                &format!("/messages/{ana_id}"),
+                Some(&sam),
+                Some(body),
+            )
+            .await;
+        assert_eq!(res.status, status, "only their own photos");
+    }
+    site.send("DELETE", &format!("/me/photos/{hers}"), Some(&ana), None)
+        .await;
+    let thread = site.get(&format!("/messages/{ana_id}"), &sam).await.body;
+    assert_eq!(bodies(&thread), vec![("Where is this?", true)]);
+    assert_eq!(
+        thread["messages"][0]["photo"],
+        Value::Null,
+        "the message stays when the photo goes"
+    );
+}
+
+#[sqlx::test]
+async fn reporting(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let path = format!("/people/{}/report", id_of(&site, &ana).await);
+    let res = site
+        .send("POST", &path, Some(&sam), Some(json!({ "reason": "Rude" })))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let body = json!({ "reason": "Seems under 18", "note": " Said she's 16 " });
+    assert_eq!(
+        site.send("POST", &path, Some(&sam), Some(body))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let saved: (String, String) = sqlx::query_as("select reason, note from reports")
+        .fetch_one(&site.db)
+        .await
+        .unwrap();
+    assert_eq!(saved, ("Seems under 18".into(), "Said she's 16".into()));
+    assert_eq!(
+        site.get("/people", &sam).await.body["total"],
+        1,
+        "reporting alone doesn't hide anyone"
+    );
+}
+
+#[sqlx::test]
+async fn new_messages_arrive_live(db: PgPool) {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let (sam_id, ana_id) = (id_of(&site, &sam).await, id_of(&site, &ana).await);
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service =
+        router(site.app.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let ours = format!("http://{address}");
+    for (cookie, origin) in [
+        (ana.as_str(), "https://evil.example"),
+        ("session=made-up", ours.as_str()),
+    ] {
+        let mut req = format!("ws://{address}/api/live")
+            .into_client_request()
+            .unwrap();
+        req.headers_mut().insert("cookie", cookie.parse().unwrap());
+        req.headers_mut().insert("origin", origin.parse().unwrap());
+        assert!(
+            tokio_tungstenite::connect_async(req).await.is_err(),
+            "{origin}"
+        );
+    }
+    let mut req = format!("ws://{address}/api/live")
+        .into_client_request()
+        .unwrap();
+    req.headers_mut().insert("cookie", ana.parse().unwrap());
+    req.headers_mut().insert("origin", ours.parse().unwrap());
+    let (mut live, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+
+    say(&site, &sam, &ana_id, "Are you there?").await;
+    let next = tokio::time::timeout(std::time::Duration::from_secs(5), live.next())
+        .await
+        .unwrap();
+    let Some(Ok(Message::Text(text))) = next else {
+        panic!("{next:?}")
+    };
+    let event: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        (
+            &event["type"],
+            &event["with"],
+            &event["message"]["body"],
+            &event["message"]["mine"]
+        ),
+        (
+            &json!("message"),
+            &json!(sam_id),
+            &json!("Are you there?"),
+            &json!(false)
+        )
     );
 }

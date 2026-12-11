@@ -26,6 +26,31 @@ export type Me = Profile & { interested_in: string[] };
 
 export const photoUrl = (id: string, size: "small" | "large") => `/photos/${id}${size === "small" ? "-small" : ""}.jpg`;
 
+export type Message = { id: number; mine: boolean; body: string; photo: string | null; at: string };
+
+/** Where a conversation stands for you. */
+type Standing = {
+  /** They wrote first and you haven't replied: it's in your Requests. */
+  request: boolean;
+  /** You wrote first and they haven't replied. */
+  waiting: boolean;
+  /** They declined your request. */
+  ended: boolean;
+};
+
+/** One row of your messages. `id` is the other person's. */
+export type Conversation = Standing & {
+  id: string;
+  name: string;
+  age: number;
+  theme: string;
+  photo: string | null;
+  last: Message | null;
+  unread: number;
+};
+
+export type Thread = Standing & { messages: Message[]; more: boolean };
+
 /** `message` is written for people and can be shown as it is. */
 export class ApiError extends Error {
   constructor(
@@ -64,7 +89,7 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
 }
 
 export const get = <T>(path: string, signal?: AbortSignal) => call<T>("GET", path, undefined, signal);
-export const post = (path: string, body: unknown = {}) => call<void>("POST", path, body);
+export const post = <T = void>(path: string, body: unknown = {}) => call<T>("POST", path, body);
 export const put = (path: string, body: unknown) => call<void>("PUT", path, body);
 export const remove = (path: string) => call<void>("DELETE", path);
 

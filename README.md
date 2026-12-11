@@ -9,8 +9,9 @@ profile, and say hi. This is the third version, rebuilt to run on one small serv
 | `web/` | React, TypeScript, Vite |
 | Database | Postgres 19 |
 
-**Working now:** sign up, confirm your email, log in, set up your profile with photos, search for people with filters and distance.
-**Next:** messages.
+**Working now:** sign up, confirm your email, log in, set up your profile with photos, search for people with filters and distance,
+message each other (first messages go to Requests), report and block.
+**Next:** forgot password, delete account and the legal pages.
 
 ## Run it
 

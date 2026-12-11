@@ -1,12 +1,13 @@
 import { type CSSProperties, type ReactNode, useState } from "react";
+import { LogOut } from "../App";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { type Profile, photoUrl } from "../api";
+import { messageOf, post, type Profile, photoUrl } from "../api";
 import { goalText, KINDS, list, loveText, playText, spines, themeOf, whereText } from "../profile";
 import { distanceText } from "../search";
 import { useLoad, useMe } from "../session";
 
 export function MyProfile() {
-  return <ProfileView p={useMe()} above={<>How others see you<Link to="/me/edit">Edit profile</Link></>} />;
+  return <ProfileView p={useMe()} above={<>How others see you<span className="links"><Link to="/me/edit">Edit profile</Link><LogOut /></span></>} />;
 }
 
 export function PersonProfile() {
@@ -22,7 +23,7 @@ export function PersonProfile() {
       </main>
     );
   }
-  return data ? <ProfileView key={data.id} p={data} above={<Back />} /> : <main />;
+  return data ? <ProfileView key={data.id} p={data} above={<><Back /><ReportOrBlock p={data} /></>} /> : <main />;
 }
 
 /** Back to the same search, if that's where you came from. */
@@ -54,6 +55,7 @@ export function ProfileView({ p, above }: { p: Profile; above: ReactNode }) {
               <h1>{p.name}, {p.age}</h1>
               {whereText(p) && <p>{whereText(p)}{p.id !== me.id && p.miles !== null && `, ${p.miles < 10 ? "" : "about "}${distanceText(p.miles)} away`}</p>}
               {goalText(p) && <p><b>{goalText(p)}</b></p>}
+              {p.id !== me.id && <div><Link className="message" to={`/messages/${p.id}`}>Message {p.name}</Link></div>}
             </div>
             {p.bio && <p className="bio">{p.bio}</p>}
             <Shelf p={p} />
@@ -72,13 +74,60 @@ export function ProfileView({ p, above }: { p: Profile; above: ReactNode }) {
   );
 }
 
+const REASONS = ["Fake profile", "Unwanted messages", "Offensive photo or text", "Seems under 18", "Something else"];
+
+function ReportOrBlock({ p }: { p: Profile }) {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [reported, setReported] = useState(false);
+  const [error, setError] = useState("");
+  async function report(reason: string) {
+    try {
+      await post(`/people/${p.id}/report`, { reason });
+      setReported(true);
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }
+  async function block() {
+    if (!window.confirm(`Block ${p.name}? You won't see each other anywhere on Charmed.`)) return;
+    try {
+      await post(`/people/${p.id}/block`);
+      navigate("/", { replace: true, state: { note: `You blocked ${p.name}.` } });
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }
+  return (
+    <div className="menu">
+      <button type="button" className="text" aria-expanded={open} onClick={() => setOpen(!open)}>Report or block</button>
+      {open && (
+        <div className="panel">
+          {reported ? <p><b>Thanks for telling us.</b> We'll review this profile, and {p.name} won't know who reported it.</p> : (
+            <>
+              <b>What's wrong with this profile?</b>
+              {REASONS.map((r) => <button type="button" key={r} className="chip" onClick={() => report(r)}>{r}</button>)}
+            </>
+          )}
+          {error && <p className="problem" role="alert">{error}</p>}
+          <button type="button" className="primary" onClick={block}>Block {p.name}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Photos({ p }: { p: Profile }) {
+  const me = useMe();
   const [picked, setPicked] = useState(0);
   const shown = p.photos[picked] ?? p.photos[0];
   if (!shown) return <div className="photo" role="img" aria-label={`${p.name} has no photo yet`}>{p.name[0]}</div>;
   return (
     <div>
-      <div className="photo"><img src={photoUrl(shown, "large")} alt={`${p.name}, photo ${p.photos.indexOf(shown) + 1} of ${p.photos.length}`} /></div>
+      <div className="photo">
+        <img src={photoUrl(shown, "large")} alt={`${p.name}, photo ${p.photos.indexOf(shown) + 1} of ${p.photos.length}`} />
+        {p.id !== me.id && <Link className="ask" to={`/messages/${p.id}`} state={{ photo: shown }}>Ask about this photo</Link>}
+      </div>
       {p.photos.length > 1 && (
         <div className="thumbs">
           {p.photos.map((id, i) => (

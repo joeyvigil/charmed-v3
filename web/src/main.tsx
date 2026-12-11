@@ -5,6 +5,7 @@ import { Component, type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { App } from "./App";
+import { LiveProvider } from "./live";
 import { SessionProvider } from "./session";
 
 /** If a page crashes, says so instead of going blank. */
@@ -30,7 +31,9 @@ const router = createBrowserRouter([
     element: (
       <Crash>
         <SessionProvider>
-          <App />
+          <LiveProvider>
+            <App />
+          </LiveProvider>
         </SessionProvider>
       </Crash>
     ),

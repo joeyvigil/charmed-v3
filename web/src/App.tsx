@@ -1,5 +1,7 @@
 import { Link, Navigate, NavLink, Outlet, Route, Routes, ScrollRestoration, useLocation, useNavigate } from "react-router";
 import { post } from "./api";
+import { useLive } from "./live";
+import { Messages } from "./pages/Messages";
 import { EditProfile } from "./pages/EditProfile";
 import { MyProfile, PersonProfile } from "./pages/ProfilePage";
 import { People } from "./pages/People";
@@ -18,6 +20,8 @@ export function App() {
             <Route index element={<People />} />
             <Route path="me" element={<MyProfile />} />
             <Route path="me/edit" element={<EditProfile />} />
+            <Route path="messages" element={<Messages />} />
+            <Route path="messages/:id" element={<Messages />} />
             <Route path="people/:id" element={<PersonProfile />} />
             <Route path="login" element={<Navigate to="/" replace />} />
             <Route path="*" element={<NotFound />} />
@@ -50,8 +54,8 @@ function Layout() {
             {me ? (
               <>
                 <NavLink to="/" end>People</NavLink>
-                <NavLink to="/me">My profile</NavLink>
-                <LogOut />
+                <NavLink to="/messages">Messages<Unread /></NavLink>
+                <NavLink to="/me" end>Profile</NavLink>
               </>
             ) : pathname === "/" ? (
               <Link to="/login" className="active">Log in</Link>
@@ -68,11 +72,18 @@ function Layout() {
   );
 }
 
-function LogOut() {
+function Unread() {
+  const { unread } = useLive();
+  return unread ? <span className="badge"><span className="sr">, </span>{unread}<span className="sr"> unread</span></span> : null;
+}
+
+export function LogOut() {
   const { clear } = useSession();
   const navigate = useNavigate();
   return (
     <button
+      type="button"
+      className="secondary"
       onClick={async () => {
         try {
           await post("/auth/logout");

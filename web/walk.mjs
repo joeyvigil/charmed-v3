@@ -9,15 +9,22 @@ const SITE = process.env.SITE ?? "http://localhost:8100";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const docker = (...args) => execFileSync("docker", ["compose", "--profile", "app", ...args], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 const email = `walk-${Date.now()}@example.com`;
+const email2 = `walk2-${Date.now()}@example.com`;
 const problems = [];
 
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? "/usr/bin/chromium", args: ["--no-sandbox"] });
-const page = await browser.newPage();
-page.setDefaultTimeout(15_000);
-page.on("pageerror", (e) => problems.push(`crash: ${e}`));
-// The browser also logs every refused request, such as a wrong password. Those are expected.
-page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && problems.push(m.text()));
-page.on("response", (r) => r.status() >= 500 && problems.push(`${r.status()} ${r.url()}`));
+function watch(p) {
+  p.setDefaultTimeout(15_000);
+  p.on("pageerror", (e) => problems.push(`crash: ${e}`));
+  // The browser also logs every refused request, such as a wrong password. Those are expected.
+  p.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && problems.push(m.text()));
+  p.on("response", (r) => r.status() >= 500 && problems.push(`${r.status()} ${r.url()}`));
+  return p;
+}
+const page = watch(await browser.newPage());
+// A second person, logged in separately, to send and receive messages.
+const other = watch(await (await browser.createBrowserContext()).newPage());
+other.on("dialog", (d) => d.accept());
 let confirmLeaving = true;
 const dialogs = [];
 page.on("dialog", (d) => {
@@ -25,11 +32,12 @@ page.on("dialog", (d) => {
   return confirmLeaving ? d.accept() : d.dismiss();
 });
 
-const button = (text) => page.locator(`::-p-xpath(//*[self::button or self::a][normalize-space()="${text}"])`);
-const see = (text) => page.waitForFunction((t) => document.body.innerText.includes(t), {}, text);
-async function fill(label, value) {
-  await page.locator(`::-p-aria(${label})`).fill(value);
+const button = (text, p = page) => p.locator(`::-p-xpath(//*[self::button or self::a][normalize-space()="${text}"])`);
+const see = (text, p = page) => p.waitForFunction((t) => document.body.innerText.includes(t), {}, text);
+async function fill(label, value, p = page) {
+  await p.locator(`::-p-aria(${label})`).fill(value);
 }
+const confirmLink = () => docker("logs", "--tail", "60", "app").match(/http\S+\/verify#\w+/g).at(-1);
 async function look(name) {
   for (const [size, width, height] of [["wide", 1280, 800], ["phone", 390, 844]]) {
     await page.setViewport({ width, height });
@@ -58,8 +66,7 @@ try {
     await see("Check your email");
   });
   await step("confirm the email", async () => {
-    const link = docker("logs", "--tail", "60", "app").match(/http\S+\/verify#\w+/g).at(-1);
-    await page.goto(link);
+    await page.goto(confirmLink());
     await see("let's set up your profile");
   });
   await step("add photos", async () => {
@@ -111,7 +118,7 @@ try {
     await page.waitForFunction(() => location.pathname === "/");
     await see("Rosa");
     await look("people");
-    await button("My profile").click();
+    await button("Profile").click();
     await see("My Own Game");
     await look("me");
   });
@@ -141,7 +148,61 @@ try {
     await button("Filters (1)").click();
     await look("filters");
   });
+  await step("someone writes", async () => {
+    await other.goto(SITE);
+    await fill("First name", "Bea", other);
+    await fill("Email", email2, other);
+    await fill("Password (8 characters or more)", "correct horse", other);
+    await fill("Birthday", "1996-02-03", other);
+    await button("Create account", other).click();
+    await see("Check your email", other);
+    await other.goto(confirmLink());
+    await fill("City", "plano", other);
+    await button("Plano, TX", other).click();
+    await button("Friends", other).click();
+    await button("Save and see people", other).click();
+    await other.waitForFunction(() => location.pathname === "/");
+    await other.goto(`${SITE}/?show=any&q=Walker`);
+    await other.locator(".people li a").click();
+    await button("Message Walker", other).click();
+    await see("Say hi to Walker", other);
+    await fill("Write a message", "Hi Walker! Catan sometime?", other);
+    await button("Send", other).click();
+    await see("goes to Walker's Requests", other);
+  });
+  await step("it arrives without reloading", async () => {
+    await page.goto(SITE);
+    await page.waitForFunction(() => document.querySelector(".badge")?.textContent.includes("1"));
+    await button("Messages, 1 unread").click();
+    await button("Requests (1)").click();
+    await page.locator(".convo").click();
+    await see("Catan sometime?");
+    await see("Reply to start chatting with Bea");
+    await look("request");
+    await fill("Write a message", "Sure! Friday?");
+    await button("Send").click();
+    await see("Sure! Friday?", other);
+    await fill("Write a message", "Friday works", other);
+    await button("Send", other).click();
+    await see("Friday works");
+    if (await page.$(".badge")) throw new Error("a message you're looking at still counts as unread");
+    await page.waitForFunction(() => !document.querySelector(".convo.unread"));
+    await look("messages");
+  });
+  await step("report and block", async () => {
+    await button("View profile").click();
+    await button("Report or block").click();
+    await button("Fake profile").click();
+    await see("Thanks for telling us");
+    await look("report");
+    await button("Block Bea").click();
+    await see("You blocked Bea.");
+    await other.waitForFunction(() => !document.querySelector(".thread .log"));
+    await other.goto(`${SITE}/messages`);
+    await see("Nothing here yet", other);
+  });
   await step("log out and back in", async () => {
+    await button("Profile").click();
     await button("Log out").click();
     await see("Welcome back");
     await fill("Email", email);
@@ -159,7 +220,7 @@ try {
 } finally {
   await browser.close();
   // Their photo files are removed by the API's cleanup within ten minutes.
-  docker("exec", "-T", "db", "psql", "-qU", "charmed", "charmed_dev", "-c", `delete from users where email = '${email}'`);
+  docker("exec", "-T", "db", "psql", "-qU", "charmed", "charmed_dev", "-c", `delete from users where email in ('${email}', '${email2}')`);
 }
 for (const p of problems) console.error(p);
 console.log(problems.length ? "\nSomething is wrong." : "\nEverything works.");

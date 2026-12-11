@@ -8,3 +8,4 @@ __pycache__/
 
 # Private planning notes
 /HANDOFF.md
+*.tsbuildinfo

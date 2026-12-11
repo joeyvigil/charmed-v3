@@ -72,9 +72,11 @@ macro_rules! profiles {
                     count(*) over () as total
              from profiles p
              join profiles me on me.user_id = $1
-             -- Offset 0 makes Postgres look up each person's account by id. Left to guess, it once took 45 seconds.
+             -- Blocks hide people from each other both ways. Offset 0 makes Postgres look up each person's account by id. Left to guess, it once took 45 seconds.
              cross join lateral (
-                 select created_at from users where id = p.user_id and email_verified_at is not null offset 0) u
+                 select created_at from users where id = p.user_id and email_verified_at is not null
+                   and not exists (select from blocks where (blocker, blocked) in (($1, p.user_id), (p.user_id, $1)))
+                 offset 0) u
              cross join lateral (select date_part('year', age(p.birthdate))::int as age) a
              cross join lateral (select miles_between(me.lat, me.lon, p.lat, p.lon) as miles) d ",
             $rest

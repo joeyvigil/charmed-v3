@@ -1,0 +1,95 @@
+//! Tells open pages about new messages as they happen, over a WebSocket.
+
+use std::{collections::HashMap, sync::Mutex, time::Duration};
+
+use axum::{
+    extract::{
+        State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
+    },
+    http::{HeaderMap, header},
+    response::Response,
+};
+use serde::Serialize;
+use tokio::sync::broadcast;
+use uuid::Uuid;
+
+use crate::{
+    App,
+    auth::Member,
+    error::{Error, Result},
+};
+
+/// Everyone who has the site open, by member. A member can have it open in several places.
+#[derive(Default)]
+pub struct Hub(Mutex<HashMap<Uuid, broadcast::Sender<String>>>);
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Event<'a, T: Serialize> {
+    /// A message to or from this member, in the conversation with `with`.
+    Message { with: Uuid, message: &'a T },
+    /// Something else about their conversations changed, such as a decline or a block. Reload them.
+    Changed,
+}
+
+impl Hub {
+    pub fn subscribe(&self, member: Uuid) -> broadcast::Receiver<String> {
+        let mut map = self.0.lock().unwrap();
+        map.retain(|_, sender| sender.receiver_count() > 0);
+        map.entry(member)
+            .or_insert_with(|| broadcast::channel(64).0)
+            .subscribe()
+    }
+
+    /// Only reaches pages that are open right now. The rest load what they missed when they open.
+    pub fn tell<T: Serialize>(&self, member: Uuid, event: &Event<T>) {
+        if let Some(sender) = self.0.lock().unwrap().get(&member) {
+            let _ = sender.send(serde_json::to_string(event).expect("events serialize"));
+        }
+    }
+}
+
+pub async fn connect(
+    State(app): State<App>,
+    Member(me): Member,
+    headers: HeaderMap,
+    upgrade: WebSocketUpgrade,
+) -> Result<Response> {
+    // Browsers let any website open a WebSocket here. Only our own pages may.
+    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+    let ours = matches!((origin, host), (Some(o), Some(h))
+        if o.split_once("://").map(|(_, rest)| rest) == Some(h));
+    if !ours {
+        return Err(Error::NotFound);
+    }
+    let events = app.live.subscribe(me);
+    Ok(upgrade.on_upgrade(move |socket| pass_on(socket, events)))
+}
+
+async fn pass_on(mut socket: WebSocket, mut events: broadcast::Receiver<String>) {
+    // Keeps proxies from closing a quiet connection, and notices a page that's gone.
+    let every = Duration::from_secs(30);
+    let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
+    loop {
+        let sent = tokio::select! {
+            event = events.recv() => match event {
+                Ok(text) => socket.send(Message::Text(text.into())).await,
+                // Too far behind: the page reloads everything.
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    socket.send(Message::Text(r#"{"type":"changed"}"#.into())).await
+                }
+                Err(broadcast::error::RecvError::Closed) => break,
+            },
+            _ = ping.tick() => socket.send(Message::Ping(Default::default())).await,
+            received = socket.recv() => match received {
+                Some(Ok(_)) => Ok(()),
+                _ => break,
+            },
+        };
+        if sent.is_err() {
+            break;
+        }
+    }
+}
