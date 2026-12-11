@@ -2,12 +2,18 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { LEGAL } from "../site";
 
-/** Shows a detail from site.ts, or a highlighted blank while it's missing. */
-function Fill({ value, what }: { value: string; what: string }) {
-  return value ? <>{value}</> : <mark>[{what}]</mark>;
+/** Shows a detail from site.ts. A blank, or a placeholder, is highlighted. */
+function Fill({ value, what, placeholder = false }: { value: string; what: string; placeholder?: boolean }) {
+  if (!value) return <mark>[{what}]</mark>;
+  return placeholder ? <mark title="Placeholder">{value}</mark> : <>{value}</>;
 }
-const operator = <Fill value={LEGAL.operator} what="who runs Charmed" />;
-const contact = LEGAL.contact ? <a href={`mailto:${LEGAL.contact}`}>{LEGAL.contact}</a> : <Fill value="" what="contact email" />;
+const isPlaceholder = (key: string) => LEGAL.placeholders.includes(key);
+const operator = <Fill value={LEGAL.operator} what="who runs Charmed" placeholder={isPlaceholder("operator")} />;
+const contact = LEGAL.contact ? (
+  isPlaceholder("contact") ? <mark title="Placeholder">{LEGAL.contact}</mark> : <a href={`mailto:${LEGAL.contact}`}>{LEGAL.contact}</a>
+) : (
+  <Fill value="" what="contact email" />
+);
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -16,7 +22,7 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
       <h1>{title}</h1>
       {LEGAL.draft && (
         <p className="hint" role="note">
-          Draft. Some details here are placeholders until Charmed opens to everyone.
+          Draft. The highlighted details are placeholders or still to be filled in before Charmed opens to everyone.
         </p>
       )}
       <p className="small">Last updated: <Fill value={LEGAL.updated} what="date" /></p>
