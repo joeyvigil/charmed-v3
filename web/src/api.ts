@@ -1,3 +1,4 @@
+import type { Look } from "./look";
 export type Kind = "games" | "movies" | "shows" | "books";
 
 export type Profile = {
@@ -22,7 +23,7 @@ export type Profile = {
 };
 
 /** Your own profile, with the part only you can see. */
-export type Me = Profile & { interested_in: string[]; email: string; admin: boolean };
+export type Me = Profile & { interested_in: string[]; email: string; appearance: Look; admin: boolean };
 
 export const photoUrl = (id: string, size: "small" | "large") => `/photos/${id}${size === "small" ? "-small" : ""}.jpg`;
 

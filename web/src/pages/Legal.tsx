@@ -128,7 +128,7 @@ export function Privacy() {
 
       <h2>What you give us</h2>
       <ul>
-        <li><b>Your account:</b> email address, password and birthday. We store your password only as a scrambled hash,
+        <li><b>Your account:</b> email address, password, birthday and settings such as Appearance. We store your password only as a scrambled hash,
           so nobody can read it, including us.</li>
         <li><b>Your profile:</b> first name, gender, city, bio, what you're looking for, who you're interested in,
           platforms, hobbies, pets, kids, drinking, your shelf of favorites and your profile theme.</li>

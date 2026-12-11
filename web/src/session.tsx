@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { ApiError, get, type Me, messageOf } from "./api";
+import { applyLook } from "./look";
 
 type Session = {
   /** The signed-in member, or null when logged out. */
@@ -41,6 +42,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh().catch((e) => setError(messageOf(e)));
   }, [refresh]);
+  const look = me?.appearance;
+  useEffect(() => {
+    if (look) applyLook(look);
+  }, [look]);
 
   if (me === undefined) {
     return error ? (

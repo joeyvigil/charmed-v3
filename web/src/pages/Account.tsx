@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { LogOut } from "../App";
 import { messageOf, post, put } from "../api";
+import { applyLook, type Look, LOOKS } from "../look";
 import { useMe, useSession } from "../session";
 
 export function Account() {
@@ -15,6 +16,7 @@ export function Account() {
         <p>{me.email}</p>
         <p className="small">Only you see this.</p>
       </section>
+      <Appearance />
       <ChangePassword />
       <section>
         <h2>Log out</h2>
@@ -44,6 +46,44 @@ function useAction(action: (data: Record<string, string>) => Promise<void>) {
     }
   }
   return { busy, note, setNote, submit };
+}
+
+function Appearance() {
+  const me = useMe();
+  const { refresh } = useSession();
+  const [look, setLook] = useState(me.appearance);
+  const [problem, setProblem] = useState("");
+  async function choose(next: Look) {
+    const before = look;
+    setLook(next);
+    setProblem("");
+    applyLook(next);
+    try {
+      await put("/me/appearance", { appearance: next });
+      await refresh();
+    } catch (err) {
+      setLook(before);
+      applyLook(before);
+      setProblem(messageOf(err));
+    }
+  }
+  return (
+    <section>
+      <h2 id="appearance">Appearance</h2>
+      <p>How Charmed looks to you, on every device you use. Profiles keep the theme their owner picked.</p>
+      <div className="looks" role="radiogroup" aria-labelledby="appearance">
+        {LOOKS.map((l) => (
+          <label key={l.id}>
+            <input type="radio" name="look" value={l.id} checked={look === l.id} onChange={() => choose(l.id)} />
+            <span className={`swatch ${l.id}`} aria-hidden="true" />
+            <b>{l.name}</b>
+            <span className="small">{l.about}</span>
+          </label>
+        ))}
+      </div>
+      {problem && <p className="problem" role="alert">{problem}</p>}
+    </section>
+  );
 }
 
 function ChangePassword() {

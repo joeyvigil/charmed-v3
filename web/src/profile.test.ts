@@ -2,22 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { Profile } from "./api";
 import { goalText, list, loveText, playText, spines, themeOf } from "./profile";
 import themes from "./themes.json";
+import { contrast } from "./contrast";
 
 const person = (id: string, shelf: Partial<Profile["shelf"]> = {}, more: Partial<Profile> = {}): Profile => ({
   id, name: id, age: 30, gender: null, city: "", bio: "", looking_for: [], platforms: [], hobbies: [],
   pets: null, kids: null, drinking: null, theme: "Charmed", photos: [], miles: null, shelf: { games: [], movies: [], shows: [], books: [], ...shelf }, ...more,
 });
-
-function contrast(a: string, b: string) {
-  const light = (hex: string) => {
-    const [r = 0, g = 0, b = 0] = [1, 3, 5]
-      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const [hi = 0, lo = 0] = [light(a), light(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
 
 describe("themes", () => {
   it("has the default and 50 more, with unique names", () => {

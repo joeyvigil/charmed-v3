@@ -193,3 +193,25 @@ pub async fn delete(
     }
     Ok((end_session_cookie(jar), StatusCode::NO_CONTENT))
 }
+
+#[derive(Deserialize)]
+pub struct Appearance {
+    appearance: String,
+}
+
+/// Saved on the account, so it follows you to every device.
+pub async fn appearance(
+    State(app): State<App>,
+    Member(me): Member,
+    Input(form): Input<Appearance>,
+) -> Result<StatusCode> {
+    if !["charmed", "dark", "device"].contains(&form.appearance.as_str()) {
+        return Err(Error::invalid("Pick one of the choices."));
+    }
+    sqlx::query("update users set appearance = $2 where id = $1")
+        .bind(me)
+        .bind(form.appearance)
+        .execute(&app.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}

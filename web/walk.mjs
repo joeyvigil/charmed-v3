@@ -49,6 +49,8 @@ async function look(name) {
   }
   await page.setViewport({ width: 1280, height: 800 });
 }
+/** The page's background color, as "rgb(r, g, b)". */
+const background = () => page.evaluate(() => getComputedStyle(document.body.parentElement).backgroundColor);
 async function step(name, action) {
   process.stdout.write(`${name}… `);
   await action();
@@ -228,12 +230,41 @@ try {
     await button("Undo").click();
     await see("Nobody is suspended.");
   });
-  await step("log out and back in", async () => {
+  await step("change the appearance", async () => {
     await button("Profile").click();
     await button("Account").click();
     await see(email);
     await look("account");
+    if ((await background()) !== "rgb(255, 255, 255)") throw new Error("the site doesn't start light");
+    await page.locator("::-p-text(Dark)").click();
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).backgroundColor === "rgb(27, 18, 32)");
+    await look("account-dark");
+    await page.locator("::-p-text(Match my device)").click();
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+    if ((await background()) !== "rgb(255, 255, 255)") throw new Error("Match my device isn't light on a light device");
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+    if ((await background()) !== "rgb(27, 18, 32)") throw new Error("Match my device isn't dark on a dark device");
+    await page.emulateMediaFeatures([]);
+    await page.locator("::-p-text(Dark)").click();
+    await page.reload();
+    await see(email);
+    if ((await background()) !== "rgb(27, 18, 32)") throw new Error("Dark doesn't last after reloading");
+    for (const [path, name] of [["/", "people-dark"], ["/messages", "messages-dark"], ["/me", "profile-dark"], ["/me/edit", "edit-dark"], ["/safety", "safety-dark"]]) {
+      await page.goto(`${SITE}${path}`);
+      await page.waitForSelector("main h1, main h2");
+      await look(name);
+    }
+  });
+  await step("log out and back in", async () => {
+    await button("Profile").click();
+    await button("Account").click();
     await button("Log out").click();
+    await look("login-dark");
+    // Forget it on this device: logging back in should bring it back from the account.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await see("Welcome back");
+    if ((await background()) !== "rgb(255, 255, 255)") throw new Error("a new device doesn't start light");
     await see("Welcome back");
     await fill("Email", email);
     await fill("Password", "wrong password");
@@ -242,6 +273,7 @@ try {
     await fill("Password", "correct horse");
     await page.locator("form .primary").click();
     await page.waitForSelector(".people");
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).backgroundColor === "rgb(27, 18, 32)");
   });
   await step("forgot password", async () => {
     await button("Profile").click();

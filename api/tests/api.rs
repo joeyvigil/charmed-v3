@@ -1808,3 +1808,34 @@ async fn deleting_an_account(db: PgPool) {
         "the address can join again"
     );
 }
+
+#[sqlx::test]
+async fn appearance_is_saved_on_the_account(db: PgPool) {
+    let site = Site::new(db);
+    let sam = site.member("sam").await;
+    assert_eq!(
+        site.get("/me", &sam).await.body["appearance"],
+        "charmed",
+        "the site as designed, to start"
+    );
+    for (choice, status) in [
+        ("dark", StatusCode::NO_CONTENT),
+        ("device", StatusCode::NO_CONTENT),
+        ("neon", StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let res = site
+            .put("/me/appearance", &sam, json!({ "appearance": choice }))
+            .await;
+        assert_eq!(res.status, status, "{choice}");
+    }
+    let phone = session(
+        &site
+            .post("/auth/login", login("sam", "correct horse"))
+            .await,
+    );
+    assert_eq!(
+        site.get("/me", &phone).await.body["appearance"],
+        "device",
+        "the same on another device"
+    );
+}

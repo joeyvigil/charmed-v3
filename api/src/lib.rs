@@ -91,6 +91,7 @@ pub fn router(app: App) -> Router {
         .route("/auth/forgot", post(account::forgot))
         .route("/auth/reset", post(account::reset))
         .route("/me/password", put(account::change_password))
+        .route("/me/appearance", put(account::appearance))
         .route("/me/delete", post(account::delete))
         .route("/me", get(people::me).put(people::save))
         .route(
