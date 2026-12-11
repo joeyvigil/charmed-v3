@@ -9,7 +9,7 @@ export const LEGAL = {
   /** Where members write about privacy, safety and anything else. */
   contact: "",
   /** Whose laws apply to the terms. */
-  state: "",
+  state: "Texas",
   /** How many days database backups are kept before they're overwritten. */
   backupDays: "",
   /** When the pages last changed in a way that matters, such as "January 5, 2027". */
