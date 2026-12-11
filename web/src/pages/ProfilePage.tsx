@@ -1,11 +1,11 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router";
-import type { Profile } from "../api";
+import { type Profile, photoUrl } from "../api";
 import { goalText, KINDS, list, loveText, playText, spines, themeOf, whereText } from "../profile";
 import { useLoad, useMe } from "../session";
 
 export function MyProfile() {
-  return <ProfileView p={useMe()} />;
+  return <ProfileView p={useMe()} above={<>How others see you<Link to="/me/edit">Edit profile</Link></>} />;
 }
 
 export function PersonProfile() {
@@ -21,31 +21,32 @@ export function PersonProfile() {
       </main>
     );
   }
-  return data ? <ProfileView p={data} /> : <main />;
+  return data ? <ProfileView key={data.id} p={data} above={<Link to="/">Back to people</Link>} /> : <main />;
 }
 
-function ProfileView({ p }: { p: Profile }) {
+export function themeColors(name: string) {
+  const t = themeOf(name);
+  return { "--bg": t.bg, "--fg": t.fg, "--soft": t.soft, "--band": t.band, "--on-band": t.onBand } as CSSProperties;
+}
+
+export function ProfileView({ p, above }: { p: Profile; above: ReactNode }) {
   const me = useMe();
-  const mine = p.id === me.id;
-  const t = themeOf(p.theme);
-  const colors = { "--bg": t.bg, "--fg": t.fg, "--soft": t.soft, "--band": t.band, "--on-band": t.onBand } as CSSProperties;
   const facts = [["Plays on", list(p.platforms)], ["Pets", p.pets], ["Kids", p.kids], ["Drinking", p.drinking]].filter(([, v]) => v);
   const love = loveText(p, me);
 
   return (
-    <main className="profile" style={colors}>
+    <main className="profile" style={themeColors(p.theme)}>
       <title>{`${p.name} | Charmed`}</title>
       <div className="wrap">
-        <p className="above">{mine ? "How others see you" : <Link to="/">Back to people</Link>}</p>
+        <div className="above">{above}</div>
         <div className="columns">
-          <div className="photo" role="img" aria-label={`${p.name} has no photo yet`}>{p.name[0]}</div>
+          <Photos p={p} />
           <div className="about">
             <div className="intro">
               <h1>{p.name}, {p.age}</h1>
               {whereText(p) && <p>{whereText(p)}</p>}
               {goalText(p) && <p><b>{goalText(p)}</b></p>}
             </div>
-            {mine && !p.city && <p>Your profile is still empty. Editing it is the next part of the site to be built.</p>}
             {p.bio && <p className="bio">{p.bio}</p>}
             <Shelf p={p} />
             {(playText(p, me) || love) && <p className="shared">{playText(p, me)}{love && <><br />{love}</>}</p>}
@@ -60,6 +61,26 @@ function ProfileView({ p }: { p: Profile }) {
         </div>
       </div>
     </main>
+  );
+}
+
+function Photos({ p }: { p: Profile }) {
+  const [picked, setPicked] = useState(0);
+  const shown = p.photos[picked] ?? p.photos[0];
+  if (!shown) return <div className="photo" role="img" aria-label={`${p.name} has no photo yet`}>{p.name[0]}</div>;
+  return (
+    <div>
+      <div className="photo"><img src={photoUrl(shown, "large")} alt={`${p.name}, photo ${p.photos.indexOf(shown) + 1} of ${p.photos.length}`} /></div>
+      {p.photos.length > 1 && (
+        <div className="thumbs">
+          {p.photos.map((id, i) => (
+            <button key={id} aria-label={`Show photo ${i + 1}`} aria-pressed={id === shown} onClick={() => setPicked(i)}>
+              <img src={photoUrl(id, "small")} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

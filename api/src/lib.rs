@@ -4,6 +4,8 @@ mod email;
 mod error;
 mod limit;
 mod people;
+mod photos;
+mod text;
 
 use std::sync::Arc;
 
@@ -11,7 +13,7 @@ use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
     http::{HeaderName, HeaderValue, header},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use sqlx::PgPool;
 use tower_http::{
@@ -34,6 +36,8 @@ pub struct Inner {
     limits: limit::Limits,
     /// Hashing a password takes about 19 MB. Two at a time keeps a burst of logins from filling a small server.
     hashing: tokio::sync::Semaphore,
+    /// A large photo can take over 100 MB while it is being resized, so they go one at a time.
+    resizing: tokio::sync::Semaphore,
 }
 
 impl std::ops::Deref for App {
@@ -44,6 +48,17 @@ impl std::ops::Deref for App {
 }
 
 impl App {
+    /// Removes what is no longer needed. Safe to call at any time.
+    pub async fn clean_up(&self) -> anyhow::Result<()> {
+        for sql in [
+            "delete from sessions where expires_at < now()",
+            "delete from email_tokens where expires_at < now()",
+        ] {
+            sqlx::query(sql).execute(&self.db).await?;
+        }
+        photos::empty_trash(self).await
+    }
+
     pub fn new(db: PgPool, config: Config) -> Self {
         App(Arc::new(Inner {
             db,
@@ -51,6 +66,7 @@ impl App {
             mailer: Mailer::default(),
             limits: limit::Limits::default(),
             hashing: tokio::sync::Semaphore::new(2),
+            resizing: tokio::sync::Semaphore::new(1),
         }))
     }
 }
@@ -63,7 +79,13 @@ pub fn router(app: App) -> Router {
         .route("/auth/verify", post(auth::verify))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
-        .route("/me", get(people::me))
+        .route("/me", get(people::me).put(people::save))
+        .route(
+            "/me/photos",
+            put(photos::reorder)
+                .merge(post(photos::add).layer(DefaultBodyLimit::max(photos::MAX_UPLOAD))),
+        )
+        .route("/me/photos/{id}", axum::routing::delete(photos::remove))
         .route("/people", get(people::list))
         .route("/people/{id}", get(people::show))
         .fallback(|| async { error::Error::NotFound })
@@ -78,12 +100,20 @@ pub fn router(app: App) -> Router {
             header::CACHE_CONTROL,
             "public, max-age=31536000, immutable",
         ));
+    // Anyone who has a photo's address can open it, but the addresses are random and only members are told them.
+    let photos = Router::new()
+        .fallback_service(ServeDir::new(&app.config.photo_dir))
+        .layer(header_layer(
+            header::CACHE_CONTROL,
+            "private, max-age=31536000, immutable",
+        ));
     // Any other path is a page of the website, which picks the screen itself.
     let site = ServeDir::new(web).fallback(ServeFile::new(web.join("index.html")));
 
     Router::new()
         .nest("/api", api)
         .nest("/assets", assets)
+        .nest("/photos", photos)
         .fallback_service(site)
         .layer(header_layer(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .layer(header_layer(header::REFERRER_POLICY, "same-origin"))

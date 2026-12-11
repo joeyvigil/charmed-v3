@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
 import { post } from "./api";
+import { EditProfile } from "./pages/EditProfile";
 import { MyProfile, PersonProfile } from "./pages/ProfilePage";
 import { People } from "./pages/People";
 import { Verify } from "./pages/Verify";
@@ -22,6 +23,7 @@ export function App() {
           <>
             <Route index element={<People />} />
             <Route path="me" element={<MyProfile />} />
+            <Route path="me/edit" element={<EditProfile />} />
             <Route path="people/:id" element={<PersonProfile />} />
             <Route path="login" element={<Navigate to="/" replace />} />
             <Route path="*" element={<NotFound />} />

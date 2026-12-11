@@ -15,6 +15,7 @@ struct Site {
     app: App,
     router: Router,
     db: PgPool,
+    photos: tempfile::TempDir,
 }
 
 struct Reply {
@@ -25,6 +26,7 @@ struct Reply {
 
 impl Site {
     fn new(db: PgPool) -> Self {
+        let photos = tempfile::tempdir().unwrap();
         let app = App::new(
             db.clone(),
             Config {
@@ -32,6 +34,7 @@ impl Site {
                 listen: String::new(),
                 public_url: "http://site.test".into(),
                 web_dir: "does-not-exist".into(),
+                photo_dir: photos.path().into(),
                 trust_proxy: false,
             },
         );
@@ -39,6 +42,7 @@ impl Site {
             router: router(app.clone()),
             app,
             db,
+            photos,
         }
     }
 
@@ -80,6 +84,29 @@ impl Site {
 
     async fn get(&self, path: &str, cookie: &str) -> Reply {
         self.send("GET", path, Some(cookie), None).await
+    }
+
+    async fn put(&self, path: &str, cookie: &str, body: Value) -> Reply {
+        self.send("PUT", path, Some(cookie), Some(body)).await
+    }
+
+    async fn upload(&self, cookie: &str, kind: &str, bytes: Vec<u8>) -> Reply {
+        let req = Request::post("/api/me/photos")
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, kind)
+            .body(Body::from(bytes));
+        let res = self.router.clone().oneshot(req.unwrap()).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        Reply {
+            status,
+            cookie: None,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        }
+    }
+
+    fn files(&self) -> usize {
+        std::fs::read_dir(self.photos.path()).unwrap().count()
     }
 
     /// The token in the newest confirmation email.
@@ -460,4 +487,267 @@ async fn deleting_a_user_deletes_everything_about_them(db: PgPool) {
     .await
     .unwrap();
     assert_eq!(left, 0);
+}
+
+fn edit() -> Value {
+    json!({
+        "name": "Sam", "gender": "Nonbinary", "interested_in": ["Man", "Woman"], "looking_for": ["Friends", "Dating"],
+        "city": "Austin, TX", "bio": "One.\n\nTwo.", "platforms": ["PC"], "hobbies": ["Hiking"], "pets": "Cat",
+        "kids": null, "drinking": null, "theme": "Nord",
+        "shelf": { "games": ["Hades", "Catan"], "movies": ["Dune"], "shows": [], "books": ["Dune"] }
+    })
+}
+
+#[sqlx::test]
+async fn editing_a_profile(db: PgPool) {
+    let site = Site::new(db);
+    let sam = site.member("sam").await;
+    let ana = site.member("ana").await;
+    let res = site.put("/me", &sam, edit()).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+
+    let me = site.get("/me", &sam).await.body;
+    assert_eq!(me["bio"], "One.\n\nTwo.");
+    assert_eq!(
+        me["looking_for"],
+        json!(["Dating", "Friends"]),
+        "in the website's order"
+    );
+    assert_eq!(me["interested_in"], json!(["Woman", "Man"]));
+    assert_eq!(me["shelf"]["games"], json!(["Hades", "Catan"]));
+
+    let seen = site
+        .get(&format!("/people/{}", me["id"].as_str().unwrap()), &ana)
+        .await
+        .body;
+    assert_eq!(seen["theme"], "Nord");
+    assert!(seen.get("interested_in").is_none(), "that stays private");
+
+    // Saving again replaces the shelf, and tidies up what was typed.
+    let mut next = edit();
+    next["shelf"]["games"] = json!(["  Elden   Ring ", "elden ring", ""]);
+    assert_eq!(
+        site.put("/me", &sam, next).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        site.get("/me", &sam).await.body["shelf"]["games"],
+        json!(["Elden Ring"])
+    );
+    assert_eq!(
+        site.get("/me", &ana).await.body["name"],
+        "ana",
+        "nobody else changed"
+    );
+}
+
+#[sqlx::test]
+async fn editing_checks_everything(db: PgPool) {
+    let site = Site::new(db);
+    let sam = site.member("sam").await;
+    site.put("/me", &sam, edit()).await;
+    for (path, value) in [
+        ("/name", json!(" ")),
+        ("/name", json!("x".repeat(41))),
+        ("/city", json!("")),
+        ("/looking_for", json!([])),
+        ("/looking_for", json!(["Money"])),
+        ("/gender", json!("Wizard")),
+        ("/bio", json!("x".repeat(1001))),
+        ("/bio", json!("you r.e.t.a.r.d")),
+        (
+            "/hobbies",
+            json!((0..11).map(|i| format!("Hobby {i}")).collect::<Vec<_>>()),
+        ),
+        ("/shelf/games", json!(["a", "b", "c", "d", "e", "f"])),
+        ("/shelf/movies", json!(["a", "b", "c", "d"])),
+        ("/shelf/books", json!(["x".repeat(27)])),
+        ("/shelf", json!("none")),
+    ] {
+        let mut body = edit();
+        *body.pointer_mut(path).unwrap() = value;
+        body["theme"] = "Dracula".into();
+        let res = site.put("/me", &sam, body).await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
+    }
+    assert_eq!(
+        site.get("/me", &sam).await.body["theme"],
+        "Nord",
+        "nothing was half saved"
+    );
+}
+
+/// A picture that is red on its left half and blue on its right.
+fn picture(w: u32, h: u32, format: image::ImageFormat) -> Vec<u8> {
+    let img = image::RgbImage::from_fn(w, h, |x, _| {
+        image::Rgb(if x < w / 2 {
+            [220, 30, 30]
+        } else {
+            [30, 30, 220]
+        })
+    });
+    let mut out = std::io::Cursor::new(vec![]);
+    img.write_to(&mut out, format).unwrap();
+    out.into_inner()
+}
+
+/// Adds what a phone adds: a note to turn the picture a quarter clockwise, and where it was taken.
+fn with_phone_data(jpeg: Vec<u8>) -> Vec<u8> {
+    let mut exif =
+        b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0".to_vec();
+    exif.extend(b"GPS 30.2672N 97.7431W");
+    let mut out = vec![0xff, 0xd8, 0xff, 0xe1];
+    out.extend((exif.len() as u16 + 2).to_be_bytes());
+    out.extend(exif);
+    out.extend(&jpeg[2..]);
+    out
+}
+
+#[sqlx::test]
+async fn photos_lose_their_location_and_stand_upright(db: PgPool) {
+    let site = Site::new(db);
+    let sam = site.member("sam").await;
+    let upload = with_phone_data(picture(2400, 1200, image::ImageFormat::Jpeg));
+    assert!(upload.windows(3).any(|w| w == b"GPS"));
+    let res = site.upload(&sam, "image/jpeg", upload).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+    let id = res.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(site.get("/me", &sam).await.body["photos"], json!([id]));
+
+    for (name, size) in [("", (800, 1600)), ("-small", (320, 640))] {
+        let saved = std::fs::read(site.photos.path().join(format!("{id}{name}.jpg"))).unwrap();
+        for secret in [&b"GPS"[..], b"Exif"] {
+            assert!(!saved.windows(secret.len()).any(|w| w == secret));
+        }
+        let img = image::load_from_memory(&saved).unwrap().into_rgb8();
+        assert_eq!(img.dimensions(), size);
+        // Left became top when it was turned upright.
+        let (top, bottom) = (
+            img.get_pixel(size.0 / 2, 20),
+            img.get_pixel(size.0 / 2, size.1 - 20),
+        );
+        assert!(top[0] > 180 && bottom[2] > 180, "{top:?} {bottom:?}");
+    }
+
+    let req = Request::get(format!("/photos/{id}-small.jpg"))
+        .body(Body::empty())
+        .unwrap();
+    let res = site.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(
+        (res.status(), &res.headers()["content-type"]),
+        (StatusCode::OK, &"image/jpeg".parse().unwrap())
+    );
+}
+
+#[sqlx::test]
+async fn only_real_photos_are_accepted(db: PgPool) {
+    use image::ImageFormat::{Jpeg, Png, WebP};
+    let site = Site::new(db);
+    let sam = site.member("sam").await;
+    for (kind, bytes) in [
+        ("image/png", b"<svg onload=alert(1)>".to_vec()),
+        ("image/jpeg", vec![]),
+        ("image/jpeg", picture(400, 400, Jpeg)[..600].to_vec()),
+        ("image/png", picture(100, 400, Png)),
+        ("image/png", picture(5100, 5000, Png)),
+        ("text/plain", picture(400, 400, Png)),
+    ] {
+        let res = site.upload(&sam, kind, bytes).await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{kind}");
+    }
+    assert_eq!(site.files(), 0);
+    for format in [Png, WebP] {
+        assert_eq!(
+            site.upload(&sam, "image/x", picture(400, 400, format))
+                .await
+                .status,
+            StatusCode::CREATED
+        );
+    }
+    let req = Request::post("/api/me/photos")
+        .header("content-type", "image/png")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        site.router.clone().oneshot(req).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[sqlx::test]
+async fn six_photos_at_most_even_at_the_same_moment(db: PgPool) {
+    let site = Site::new(db);
+    let sam = site.member("sam").await;
+    let small = picture(200, 200, image::ImageFormat::Png);
+    let tries = (0..9).map(|_| site.upload(&sam, "image/png", small.clone()));
+    let results = futures_util::future::join_all(tries).await;
+    assert_eq!(
+        results
+            .iter()
+            .filter(|r| r.status == StatusCode::CREATED)
+            .count(),
+        6
+    );
+    site.app.clean_up().await.unwrap();
+    assert_eq!(site.files(), 12, "two files per photo and none left over");
+}
+
+#[sqlx::test]
+async fn ordering_and_removing_photos(db: PgPool) {
+    let site = Site::new(db);
+    let sam = site.member("sam").await;
+    let ana = site.member("ana").await;
+    let mut ids = vec![];
+    for _ in 0..3 {
+        let res = site
+            .upload(
+                &sam,
+                "image/png",
+                picture(200, 200, image::ImageFormat::Png),
+            )
+            .await;
+        ids.push(res.body["id"].as_str().unwrap().to_owned());
+    }
+    let order = json!([ids[2], ids[0], ids[1]]);
+    assert_eq!(
+        site.put("/me/photos", &sam, order.clone()).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(site.get("/me", &sam).await.body["photos"], order);
+
+    // Someone else's photos are out of reach.
+    site.put("/me/photos", &ana, json!([ids[1], ids[0], ids[2]]))
+        .await;
+    let res = site
+        .send(
+            "DELETE",
+            &format!("/me/photos/{}", ids[0]),
+            Some(&ana),
+            None,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert_eq!(site.get("/me", &sam).await.body["photos"], order);
+
+    let res = site
+        .send(
+            "DELETE",
+            &format!("/me/photos/{}", ids[0]),
+            Some(&sam),
+            None,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        site.get("/me", &sam).await.body["photos"],
+        json!([ids[2], ids[1]])
+    );
+    assert_eq!(site.files(), 4, "the files are gone too");
+
+    sqlx::query("delete from users")
+        .execute(&site.db)
+        .await
+        .unwrap();
+    site.app.clean_up().await.unwrap();
+    assert_eq!(site.files(), 0, "deleting an account deletes its photos");
 }

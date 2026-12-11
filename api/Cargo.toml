@@ -10,20 +10,24 @@ axum = "0.8.9"
 axum-extra = { version = "0.12.6", features = ["cookie"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde"] }
 getrandom = "0.4.4"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 mimalloc = "0.1.52"
+regex = "1.13.2"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "uuid", "chrono", "json"] }
 time = "0.3.55"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "fs"] }
 tower-http = { version = "0.7.1", features = ["fs", "compression-gzip", "set-header", "trace"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-uuid = { version = "1.29.3", features = ["serde"] }
+uuid = { version = "1.29.3", features = ["serde", "v4"] }
 
 [dev-dependencies]
+futures-util = "0.3.34"
 http-body-util = "0.1.5"
+tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }
 
 [profile.release]
@@ -31,7 +35,21 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
+# Hashing passwords and resizing photos are painfully slow without this. Optimizing every library would make the
+# first build take ten minutes.
 [profile.dev.package.argon2]
 opt-level = 3
 [profile.dev.package.blake2]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.image-webp]
 opt-level = 3

@@ -24,6 +24,10 @@ services:
     environment:
       DATABASE_URL: postgres://charmed:charmed@db:5432/charmed_dev
       PUBLIC_URL: http://localhost:8100
+    # Photos go in data/photos, also when you run the API with cargo. If your user id isn't 1000, set it here.
+    user: "1000:1000"
+    volumes:
+      - ./data/photos:/data/photos
     ports:
       - "127.0.0.1:8100:8100"
     depends_on:

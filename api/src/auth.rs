@@ -20,6 +20,7 @@ use crate::{
     email::Mail,
     error::{Error, Result},
     limit::ClientIp,
+    text,
 };
 
 const COOKIE: &str = "session";
@@ -36,7 +37,7 @@ impl<T: DeserializeOwned> FromRequest<App> for Input<T> {
     async fn from_request(req: Request, app: &App) -> Result<Self> {
         match Json::<T>::from_request(req, app).await {
             Ok(Json(v)) => Ok(Input(v)),
-            Err(_) => Err(Error::Invalid(
+            Err(_) => Err(Error::invalid(
                 "Something in that form is missing or not valid.",
             )),
         }
@@ -76,14 +77,14 @@ pub async fn signup(
     ip: ClientIp,
     Input(form): Input<Signup>,
 ) -> Result<StatusCode> {
-    let name = form.name.trim();
-    if name.is_empty() || name.chars().count() > 40 || name.chars().any(char::is_control) {
-        return Err(Error::Invalid("Add your first name, up to 40 characters."));
+    let name = text::line("first name", &form.name, 40)?;
+    if name.is_empty() {
+        return Err(Error::invalid("Add your first name."));
     }
     let email = clean_email(&form.email)?;
     check_new_password(&form.password)?;
     if !is_adult(form.birthdate) {
-        return Err(Error::Invalid("You need to be 18 or older to join."));
+        return Err(Error::invalid("You need to be 18 or older to join."));
     }
     app.limits.check(format!("signup {ip}"), 20, HOUR)?;
     app.limits.check(format!("mail {email}"), 5, HOUR)?;
@@ -301,7 +302,7 @@ fn clean_email(email: &str) -> Result<String> {
     if good {
         Ok(email)
     } else {
-        Err(Error::Invalid(
+        Err(Error::invalid(
             "Enter a full email address, like name@example.com.",
         ))
     }
@@ -309,11 +310,11 @@ fn clean_email(email: &str) -> Result<String> {
 
 fn check_new_password(password: &str) -> Result<()> {
     match password.chars().count() {
-        0..8 => Err(Error::Invalid(
+        0..8 => Err(Error::invalid(
             "Use at least 8 characters for your password.",
         )),
         8..=200 => Ok(()),
-        _ => Err(Error::Invalid(
+        _ => Err(Error::invalid(
             "Use at most 200 characters for your password.",
         )),
     }

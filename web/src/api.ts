@@ -15,7 +15,14 @@ export type Profile = {
   drinking: string | null;
   theme: string;
   shelf: Record<Kind, string[]>;
+  /** The main photo comes first. */
+  photos: string[];
 };
+
+/** Your own profile, with the part only you can see. */
+export type Me = Profile & { interested_in: string[] };
+
+export const photoUrl = (id: string, size: "small" | "large") => `/photos/${id}${size === "small" ? "-small" : ""}.jpg`;
 
 /** `message` is written for people and can be shown as it is. */
 export class ApiError extends Error {
@@ -27,14 +34,16 @@ export class ApiError extends Error {
   }
 }
 
+/** Sends files as they are, and anything else as JSON. */
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const file = body instanceof Blob;
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method,
       signal,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { "Content-Type": file ? body.type : "application/json" },
+      body: body === undefined ? undefined : file ? body : JSON.stringify(body),
     });
   } catch (e) {
     if (signal?.aborted) throw e;
@@ -54,5 +63,7 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
 
 export const get = <T>(path: string, signal?: AbortSignal) => call<T>("GET", path, undefined, signal);
 export const post = (path: string, body: unknown = {}) => call<void>("POST", path, body);
+export const put = (path: string, body: unknown) => call<void>("PUT", path, body);
+export const remove = (path: string) => call<void>("DELETE", path);
 
 export const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again in a moment.");

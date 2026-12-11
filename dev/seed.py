@@ -6,7 +6,7 @@
 
 Nobody can log in as them: they have no password. Never run this on the real site.
 """
-import subprocess, sys
+import pathlib, shutil, subprocess, sys, uuid
 
 P = [
  ("rosa", "Rosa", 30, "Woman", "Chicago, IL", ["Dating"], ["Switch", "Tabletop"], "Rosé Pine Dawn", "Pastry chef, so my evenings start at 3 p.m. I play Overcooked to relax, which tells you a lot. I'll bring dessert if you bring a board game.", "Want someday", "Open to kids", "Sometimes", ["Baking", "Board games", "Live music"], ["Mario Kart", "Overcooked", "Catan"], ["Ratatouille", "Paddington 2", "Chef"], ["The Bear", "Fleabag"], ["Kitchen Confidential", "Circe", "Beach Read"]),
@@ -22,6 +22,8 @@ P = [
 def q(s): return "'" + s.replace("'", "''") + "'"
 def arr(xs): return "array[" + ",".join(map(q, xs)) + "]::text[]"
 
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+copies = []
 sql = ["do $$ begin if current_database() <> 'charmed_dev' then raise exception 'not the development database'; end if; end $$;",
        "begin;", "delete from users where email like '%@sample.invalid';"]
 for (key, name, age, gender, city, goals, platforms, theme, bio, pets, kids, drinking, hobbies, *shelf) in P:
@@ -32,8 +34,16 @@ for (key, name, age, gender, city, goals, platforms, theme, bio, pets, kids, dri
     for kind, titles in zip(["games", "movies", "shows", "books"], shelf):
         for i, t in enumerate(titles, 1):
             sql.append(f"insert into shelf_items select id, '{kind}', {i}, {q(t)} from users where email = {mail};")
+    for i, f in enumerate([f"{key}.jpg"] + sorted(x.name for x in (ROOT / "dev/photos").glob(f"{key}-*.jpg")), 1):
+        photo = uuid.uuid4()
+        for size in ("", "-small"):
+            copies.append((ROOT / "dev/photos" / f, ROOT / "data/photos" / f"{photo}{size}.jpg"))
+        sql.append(f"insert into photos (id, user_id, position) select '{photo}', id, {i} from users where email = {mail};")
 sql.append("commit;")
 run = subprocess.run(["docker", "compose", "exec", "-T", "db", "psql", "-q", "-v", "ON_ERROR_STOP=1", "-U", "charmed", "charmed_dev"],
-                     input="\n".join(sql), text=True, cwd=sys.path[0] + "/..")
+                     input="\n".join(sql), text=True, cwd=ROOT)
+if run.returncode == 0:
+    for a, b in copies:
+        shutil.copy(a, b)
 print(f"Added {len(P)} sample people." if run.returncode == 0 else "Nothing was added.")
 sys.exit(run.returncode)

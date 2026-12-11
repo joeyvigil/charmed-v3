@@ -3,7 +3,7 @@ import "@fontsource/gabarito/800.css";
 import "./styles.css";
 import { Component, type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
+import { createBrowserRouter, RouterProvider } from "react-router";
 import { App } from "./App";
 import { SessionProvider } from "./session";
 
@@ -23,14 +23,22 @@ class Crash extends Component<{ children: ReactNode }, { crashed: boolean }> {
   }
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Crash>
-      <BrowserRouter>
+// The routes are in App. This kind of router can also stop you from leaving a page with unsaved changes.
+const router = createBrowserRouter([
+  {
+    path: "*",
+    element: (
+      <Crash>
         <SessionProvider>
           <App />
         </SessionProvider>
-      </BrowserRouter>
-    </Crash>
+      </Crash>
+    ),
+  },
+]);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <RouterProvider router={router} />
   </StrictMode>,
 );

@@ -1,10 +1,10 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
-import { ApiError, get, messageOf, type Profile } from "./api";
+import { ApiError, get, type Me, messageOf } from "./api";
 
 type Session = {
   /** The signed-in member, or null when logged out. */
-  me: Profile | null;
-  refresh: () => Promise<void>;
+  me: Me | null;
+  refresh: () => Promise<Me | null>;
   clear: () => void;
 };
 
@@ -24,17 +24,17 @@ export function useMe() {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [me, setMe] = useState<Profile | null>();
+  const [me, setMe] = useState<Me | null>();
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
-    try {
-      setMe(await get<Profile>("/me"));
-    } catch (e) {
-      if (!(e instanceof ApiError && e.code === "logged_out")) throw e;
-      setMe(null);
-    }
+    const now = await get<Me>("/me").catch((e) => {
+      if (e instanceof ApiError && e.code === "logged_out") return null;
+      throw e;
+    });
+    setMe(now);
     setError("");
+    return now;
   }, []);
   const clear = useCallback(() => setMe(null), []);
 

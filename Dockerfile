@@ -17,7 +17,7 @@ RUN touch src/main.rs src/lib.rs && cargo build --release --locked
 FROM debian:trixie-slim
 COPY --from=api /api/target/release/charmed /usr/local/bin/charmed
 COPY --from=web /web/dist /srv/web
-ENV LISTEN=0.0.0.0:8100 WEB_DIR=/srv/web
+ENV LISTEN=0.0.0.0:8100 WEB_DIR=/srv/web PHOTO_DIR=/data/photos
 USER nobody
 EXPOSE 8100
 CMD ["charmed"]

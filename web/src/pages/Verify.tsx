@@ -20,7 +20,7 @@ export function Verify() {
     let current = true;
     confirm(token)
       .then(refresh)
-      .then(() => current && navigate("/me", { replace: true }))
+      .then((me) => current && navigate(me?.city ? "/me" : "/me/edit", { replace: true }))
       .catch((e) => current && setError(messageOf(e)));
     return () => {
       current = false;

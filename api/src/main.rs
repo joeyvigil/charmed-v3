@@ -24,24 +24,22 @@ async fn main() -> anyhow::Result<()> {
         .await?;
     sqlx::migrate!().run(&pool).await?;
 
+    tokio::fs::create_dir_all(&config.photo_dir).await?;
+
     let listener = tokio::net::TcpListener::bind(&config.listen).await?;
     info!(
         "listening on {}, site address {}",
         config.listen, config.public_url
     );
-    let app = App::new(pool.clone(), config);
+    let app = App::new(pool, config);
 
+    let cleaner = app.clone();
     tokio::spawn(async move {
-        let mut hourly = tokio::time::interval(Duration::from_secs(3600));
+        let mut timer = tokio::time::interval(Duration::from_secs(600));
         loop {
-            hourly.tick().await;
-            for sql in [
-                "delete from sessions where expires_at < now()",
-                "delete from email_tokens where expires_at < now()",
-            ] {
-                if let Err(e) = sqlx::query(sql).execute(&pool).await {
-                    error!("cleanup failed: {e}");
-                }
+            timer.tick().await;
+            if let Err(e) = cleaner.clean_up().await {
+                error!("cleanup failed: {e:#}");
             }
         }
     });

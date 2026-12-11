@@ -6,6 +6,8 @@ pub struct Config {
     /// The address people type in. Used for links in emails.
     pub public_url: String,
     pub web_dir: PathBuf,
+    /// Where photos are kept.
+    pub photo_dir: PathBuf,
     /// Set only behind our own proxy: it makes us believe the X-Forwarded-For header.
     pub trust_proxy: bool,
 }
@@ -24,6 +26,7 @@ impl Config {
                 .trim_end_matches('/')
                 .into(),
             web_dir: var("WEB_DIR", "../web/dist").into(),
+            photo_dir: var("PHOTO_DIR", "../data/photos").into(),
             trust_proxy: var("TRUST_PROXY", "false") == "true",
         };
         // For now emails are only written to the log, and they contain login links.
