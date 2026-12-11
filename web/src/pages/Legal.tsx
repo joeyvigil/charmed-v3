@@ -16,7 +16,7 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
       <h1>{title}</h1>
       {LEGAL.draft && (
         <p className="hint" role="note">
-          Draft. This page hasn't been reviewed by a lawyer yet, and the highlighted parts still need filling in.
+          Draft. Some details here are placeholders until Charmed opens to everyone.
         </p>
       )}
       <p className="small">Last updated: <Fill value={LEGAL.updated} what="date" /></p>
