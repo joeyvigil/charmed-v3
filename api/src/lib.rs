@@ -56,6 +56,7 @@ impl std::ops::Deref for App {
 impl App {
     /// Removes what is no longer needed. Safe to call at any time.
     pub async fn clean_up(&self) -> anyhow::Result<()> {
+        self.limits.forget_expired();
         for sql in [
             "delete from sessions where expires_at < now()",
             "delete from email_tokens where expires_at < now()",

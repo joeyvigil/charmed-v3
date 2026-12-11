@@ -21,6 +21,12 @@ use crate::{
 pub struct Limits(Mutex<HashMap<String, (u32, Instant)>>);
 
 impl Limits {
+    /// The privacy policy promises IP addresses are forgotten within a day. The longest window is a day.
+    pub fn forget_expired(&self) {
+        let now = Instant::now();
+        self.0.lock().unwrap().retain(|_, (_, until)| *until > now);
+    }
+
     pub fn check(&self, key: String, max: u32, window: Duration) -> Result<()> {
         let now = Instant::now();
         let mut map = self.0.lock().unwrap();
@@ -73,5 +79,22 @@ impl std::fmt::Display for ClientIp {
             IpAddr::V4(ip) => write!(f, "{ip}"),
             IpAddr::V6(ip) => write!(f, "{:x?}", &ip.segments()[..4]),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forgets_what_has_expired() {
+        let limits = Limits::default();
+        limits.check("short".into(), 5, Duration::ZERO).unwrap();
+        limits
+            .check("long".into(), 5, Duration::from_secs(60))
+            .unwrap();
+        limits.forget_expired();
+        let kept: Vec<String> = limits.0.lock().unwrap().keys().cloned().collect();
+        assert_eq!(kept, vec!["long".to_string()]);
     }
 }

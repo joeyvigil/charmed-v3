@@ -56,6 +56,15 @@ async function step(name, action) {
 }
 
 try {
+  await step("read the policies", async () => {
+    for (const [path, title] of [["/terms", "Terms of use"], ["/privacy", "Privacy policy"], ["/safety", "Safety"]]) {
+      await page.goto(`${SITE}${path}`);
+      await see(title);
+      await look(path.slice(1));
+    }
+    await page.locator("footer a[href=\"/terms\"]").click();
+    await see("Who can join");
+  });
   await step("sign up", async () => {
     await page.goto(SITE);
     await fill("First name", "Walker");

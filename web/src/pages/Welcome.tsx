@@ -71,7 +71,10 @@ function SignUp({ onSent }: { onSent: (email: string) => void }) {
       <label>Birthday<input name="birthdate" type="date" autoComplete="bday" min="1900-01-01" required /></label>
       {error && <p className="problem" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? "Creating…" : "Create account"}</button>
-      <p className="small">You must be 18 or older. Others see your age, never your birthday.</p>
+      <p className="small">
+        You must be 18 or older. Others see your age, never your birthday. By creating an account, you agree to the{" "}
+        <Link to="/terms">terms</Link> and <Link to="/privacy">privacy policy</Link>.
+      </p>
     </form>
   );
 }

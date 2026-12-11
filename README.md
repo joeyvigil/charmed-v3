@@ -13,7 +13,8 @@ profile, and say hi. This is the third version, rebuilt to run on one small serv
 message each other (first messages go to Requests), report and block.
 Admins review reports at `/admin`. Forgot password, change password and delete account work (emails are printed to
 the log for now).
-**Next:** the terms, privacy and safety pages, then real email.
+Draft terms, privacy and safety pages are at `/terms`, `/privacy` and `/safety`; their blanks are in `web/src/site.ts`.
+**Next:** real email, then the server.
 
 ## Run it
 

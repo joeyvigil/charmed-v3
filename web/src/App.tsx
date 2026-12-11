@@ -4,6 +4,7 @@ import { useLive } from "./live";
 import { Messages } from "./pages/Messages";
 import { Account, Goodbye } from "./pages/Account";
 import { Admin } from "./pages/Admin";
+import { Privacy, Safety, Terms } from "./pages/Legal";
 import { Reset } from "./pages/Reset";
 import { EditProfile } from "./pages/EditProfile";
 import { MyProfile, PersonProfile } from "./pages/ProfilePage";
@@ -20,6 +21,9 @@ export function App() {
         <Route path="verify" element={<Verify />} />
         <Route path="reset" element={<Reset />} />
         <Route path="goodbye" element={<Goodbye />} />
+        <Route path="terms" element={<Terms />} />
+        <Route path="privacy" element={<Privacy />} />
+        <Route path="safety" element={<Safety />} />
         {me ? (
           <>
             <Route index element={<People />} />
@@ -73,6 +77,16 @@ function Layout() {
         </div>
       </header>
       <Outlet />
+      {/* Conversations fill the screen on phones, so they go without. */}
+      {!pathname.startsWith("/messages") && (
+        <footer className="foot">
+          <div className="wrap">
+            <Link to="/safety">Safety</Link>
+            <Link to="/terms">Terms</Link>
+            <Link to="/privacy">Privacy</Link>
+          </div>
+        </footer>
+      )}
       {/* A new page starts at the top, and going back returns to where you were. */}
       <ScrollRestoration />
     </>
