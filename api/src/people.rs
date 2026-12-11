@@ -1,8 +1,11 @@
+use std::time::Duration;
+
 use axum::{
     Json,
     extract::{Path, State},
     http::StatusCode,
 };
+use axum_extra::extract::Query;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as Jsonb};
 use uuid::Uuid;
@@ -11,7 +14,7 @@ use crate::{
     App,
     auth::{Input, Member},
     error::{Error, Result},
-    text,
+    places, text,
 };
 
 #[derive(Serialize, Deserialize, Default)]
@@ -31,6 +34,8 @@ pub struct Profile {
     age: i32,
     gender: Option<String>,
     city: String,
+    /// Between their city and yours, if both are known.
+    miles: Option<i32>,
     bio: String,
     looking_for: Vec<String>,
     platforms: Vec<String>,
@@ -54,24 +59,31 @@ pub struct Me {
     interested_in: Vec<String>,
 }
 
-/// Every profile query starts here, so people who haven't confirmed their email never show up.
+/// Every profile query starts here, so people who haven't confirmed their email never show up. $1 is who is asking.
 macro_rules! profiles {
     ($rest:literal) => {
         concat!(
-            "select p.user_id as id, p.name, date_part('year', age(p.birthdate))::int as age, p.gender, p.city, p.bio,
+            "select p.user_id as id, p.name, a.age, p.gender, p.city, round(d.miles)::int as miles, p.bio,
                     p.looking_for, p.platforms, p.hobbies, p.pets, p.kids, p.drinking, p.theme, p.interested_in,
                     array(select id from photos where user_id = p.user_id order by position, id) as photos,
                     (select coalesce(jsonb_object_agg(kind, titles), '{}') from (
                         select kind, jsonb_agg(title order by position) as titles
-                        from shelf_items where user_id = p.user_id group by kind) s) as shelf
-             from profiles p join users u on u.id = p.user_id and u.email_verified_at is not null ",
+                        from shelf_items where user_id = p.user_id group by kind) s) as shelf,
+                    count(*) over () as total
+             from profiles p
+             join profiles me on me.user_id = $1
+             -- Offset 0 makes Postgres look up each person's account by id. Left to guess, it once took 45 seconds.
+             cross join lateral (
+                 select created_at from users where id = p.user_id and email_verified_at is not null offset 0) u
+             cross join lateral (select date_part('year', age(p.birthdate))::int as age) a
+             cross join lateral (select miles_between(me.lat, me.lon, p.lat, p.lon) as miles) d ",
             $rest
         )
     };
 }
 
 pub async fn me(State(app): State<App>, Member(id): Member) -> Result<Json<Me>> {
-    let mut profile = find(&app, id).await?;
+    let mut profile = find(&app, id, id).await?;
     let interested_in = std::mem::take(&mut profile.interested_in);
     Ok(Json(Me {
         profile,
@@ -127,10 +139,12 @@ pub async fn save(
     if name.is_empty() {
         return Err(Error::invalid("Add your first name."));
     }
-    let city = text::line("city", &edit.city, 80)?;
-    if city.is_empty() {
+    if edit.city.trim().is_empty() {
         return Err(Error::invalid("Add your city so people can find you."));
     }
+    let city = places::find(&edit.city).ok_or(Error::invalid(
+        "We don't know that city. Pick one from the list, or a bigger place nearby.",
+    ))?;
     let goals = choices(edit.looking_for, GOALS)?;
     if goals.is_empty() {
         return Err(Error::invalid("Pick what you're looking for."));
@@ -154,7 +168,7 @@ pub async fn save(
     let mut tx = app.db.begin().await?;
     sqlx::query(
         "update profiles set name = $2, gender = $3, interested_in = $4, looking_for = $5, city = $6, bio = $7,
-             platforms = $8, hobbies = $9, pets = $10, kids = $11, drinking = $12, theme = $13, updated_at = now()
+             platforms = $8, hobbies = $9, pets = $10, kids = $11, drinking = $12, theme = $13, lat = $14, lon = $15, updated_at = now()
          where user_id = $1",
     )
     .bind(me)
@@ -162,7 +176,7 @@ pub async fn save(
     .bind(choice(edit.gender, GENDERS)?)
     .bind(choices(edit.interested_in, GENDERS)?)
     .bind(goals)
-    .bind(city)
+    .bind(city.name)
     .bind(bio)
     .bind(choices(edit.platforms, PLATFORMS)?)
     .bind(hobbies)
@@ -171,6 +185,8 @@ pub async fn save(
     .bind(choice(edit.drinking, DRINKING)?)
     // The website shows its default for a name it doesn't know, so a theme can be dropped later.
     .bind(text::line("theme", &edit.theme, 40)?)
+    .bind(city.lat)
+    .bind(city.lon)
     .execute(&mut *tx)
     .await?;
     sqlx::query("delete from shelf_items where user_id = $1")
@@ -238,31 +254,106 @@ fn titles(
 
 pub async fn show(
     State(app): State<App>,
-    _: Member,
+    Member(me): Member,
     Path(id): Path<String>,
 ) -> Result<Json<Profile>> {
-    find(&app, id.parse().map_err(|_| Error::NotFound)?)
+    find(&app, me, id.parse().map_err(|_| Error::NotFound)?)
         .await
         .map(Json)
 }
 
-async fn find(app: &App, id: Uuid) -> Result<Profile> {
-    sqlx::query_as(profiles!("where p.user_id = $1"))
+async fn find(app: &App, me: Uuid, id: Uuid) -> Result<Profile> {
+    sqlx::query_as(profiles!("where p.user_id = $2"))
+        .bind(me)
         .bind(id)
         .fetch_optional(&app.db)
         .await?
         .ok_or(Error::NotFound)
 }
 
-/// Newest members first. Stands in for search, which comes next.
-pub async fn list(State(app): State<App>, Member(me): Member) -> Result<Json<Vec<Profile>>> {
+/// Everything is optional, and people have to match all of it.
+#[derive(Deserialize)]
+pub struct Search {
+    /// Every word has to be somewhere in their name, city, hobbies or shelf.
+    #[serde(default)]
+    q: String,
+    /// Any of these.
+    #[serde(default)]
+    gender: Vec<String>,
+    miles: Option<i32>,
+    youngest: Option<i32>,
+    oldest: Option<i32>,
+    platform: Option<String>,
+    goal: Option<String>,
+    /// All of these.
+    #[serde(default)]
+    game: Vec<String>,
+    /// How many people to skip.
+    #[serde(default)]
+    from: u32,
+}
+
+#[derive(FromRow)]
+struct Match {
+    #[sqlx(flatten)]
+    profile: Profile,
+    total: i64,
+}
+
+#[derive(Serialize)]
+pub struct Found {
+    /// How many people match, not only the ones sent now.
+    total: i64,
+    people: Vec<Profile>,
+}
+
+/// The nearest people first, then the newest members.
+pub async fn search(
+    State(app): State<App>,
+    Member(me): Member,
+    Query(search): Query<Search>,
+) -> Result<Json<Found>> {
+    // Far more than anyone looks through by hand, but slows down copying everyone's profile.
+    app.limits
+        .check(format!("search:{me}"), 120, Duration::from_secs(60))?;
+    let q = search.q.replace('’', "'");
+    let words: Vec<&str> = q.split_whitespace().take(10).collect();
+    let games: Vec<&String> = search.game.iter().take(10).collect();
+
     // A profile without a city or a goal isn't finished, so it isn't shown yet.
-    let people = sqlx::query_as(profiles!(
+    let found: Vec<Match> = sqlx::query_as(profiles!(
         "where p.user_id <> $1 and p.city <> '' and p.looking_for <> '{}'
-         order by u.created_at desc, u.id limit 24"
+           and ($2::text[] = '{}' or p.gender = any($2))
+           and ($3::int is null or d.miles <= $3)
+           and a.age between coalesce($4, 18) and coalesce($5, 200)
+           and ($6::text is null or $6 = any(p.platforms))
+           and ($7::text is null or $7 = any(p.looking_for))
+           and not exists (
+               select from unnest($8::text[]) game where not exists (
+                   select from shelf_items
+                   where user_id = p.user_id and kind = 'games' and lower(title) = lower(game)))
+           and ($9::text[] = '{}' or not exists (
+               select from unnest($9) word where strpos(
+                   (select unaccent(lower(concat_ws(' ', p.name, p.city, array_to_string(p.hobbies, ' '), string_agg(title, ' '))))
+                    from shelf_items where user_id = p.user_id),
+                   unaccent(lower(word))) = 0))
+         order by d.miles nulls last, u.created_at desc, p.user_id
+         limit 24 offset $10"
     ))
     .bind(me)
+    .bind(search.gender)
+    .bind(search.miles)
+    .bind(search.youngest)
+    .bind(search.oldest)
+    .bind(search.platform)
+    .bind(search.goal)
+    .bind(games)
+    .bind(words)
+    .bind(i64::from(search.from))
     .fetch_all(&app.db)
     .await?;
-    Ok(Json(people))
+    Ok(Json(Found {
+        total: found.first().map_or(0, |f| f.total),
+        people: found.into_iter().map(|f| f.profile).collect(),
+    }))
 }

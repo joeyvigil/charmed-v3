@@ -24,13 +24,14 @@ def arr(xs): return "array[" + ",".join(map(q, xs)) + "]::text[]"
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 copies = []
+places = dict((l[0], l[1:]) for l in (x.split("\t") for x in (ROOT / "api/src/places.tsv").read_text().splitlines()))
 sql = ["do $$ begin if current_database() <> 'charmed_dev' then raise exception 'not the development database'; end if; end $$;",
        "begin;", "delete from users where email like '%@sample.invalid';"]
 for (key, name, age, gender, city, goals, platforms, theme, bio, pets, kids, drinking, hobbies, *shelf) in P:
     mail = q(key + "@sample.invalid")
     sql.append(f"insert into users (email, password_hash, email_verified_at) values ({mail}, 'none', now());")
-    sql.append("insert into profiles (user_id, name, birthdate, gender, city, looking_for, platforms, theme, bio, pets, kids, drinking, hobbies) "
-               f"select id, {q(name)}, current_date - interval '{age} years 100 days', {q(gender)}, {q(city)}, {arr(goals)}, {arr(platforms)}, {q(theme)}, {q(bio)}, {q(pets)}, {q(kids)}, {q(drinking)}, {arr(hobbies)} from users where email = {mail};")
+    sql.append("insert into profiles (user_id, name, birthdate, gender, city, lat, lon, looking_for, platforms, theme, bio, pets, kids, drinking, hobbies) "
+               f"select id, {q(name)}, current_date - interval '{age} years 100 days', {q(gender)}, {q(city)}, {', '.join(places[city])}, {arr(goals)}, {arr(platforms)}, {q(theme)}, {q(bio)}, {q(pets)}, {q(kids)}, {q(drinking)}, {arr(hobbies)} from users where email = {mail};")
     for kind, titles in zip(["games", "movies", "shows", "books"], shelf):
         for i, t in enumerate(titles, 1):
             sql.append(f"insert into shelf_items select id, '{kind}', {i}, {q(t)} from users where email = {mail};")

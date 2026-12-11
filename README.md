@@ -9,8 +9,8 @@ profile, and say hi. This is the third version, rebuilt to run on one small serv
 | `web/` | React, TypeScript, Vite |
 | Database | Postgres 19 |
 
-**Working now:** sign up, confirm your email, log in, set up your profile with photos, see other people.
-**Next:** search, then messages.
+**Working now:** sign up, confirm your email, log in, set up your profile with photos, search for people with filters and distance.
+**Next:** messages.
 
 ## Run it
 
@@ -50,6 +50,8 @@ Each API test makes its own empty database, so your development data is safe.
 - Passwords are hashed with Argon2. Login and email tokens are stored only as hashes.
 - Photos are resized and stripped of hidden data such as location. They're kept in `data/photos` for now. Anyone who has a
   photo's address can open it, but the addresses are random and only members see them.
+- Cities come from `api/src/places.tsv`, made by `dev/places.py` from public US Census files. Distances are between
+  cities. The site never asks for anyone's location.
 - The settings and their defaults are in `api/src/config.rs`.
 - `web/src/themes.json` holds the 50 profile themes plus the default. `mockups/themes.py` made it and checks that text is readable.
 - `mockups/` holds the design mock-ups the site is built from.

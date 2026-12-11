@@ -5,6 +5,7 @@ mod error;
 mod limit;
 mod people;
 mod photos;
+mod places;
 mod text;
 
 use std::sync::Arc;
@@ -86,8 +87,9 @@ pub fn router(app: App) -> Router {
                 .merge(post(photos::add).layer(DefaultBodyLimit::max(photos::MAX_UPLOAD))),
         )
         .route("/me/photos/{id}", axum::routing::delete(photos::remove))
-        .route("/people", get(people::list))
+        .route("/people", get(people::search))
         .route("/people/{id}", get(people::show))
+        .route("/places", get(places::list))
         .fallback(|| async { error::Error::NotFound })
         .layer(DefaultBodyLimit::max(64 * 1024))
         // Everything here depends on who is asking.

@@ -5,7 +5,7 @@ import themes from "./themes.json";
 
 const person = (id: string, shelf: Partial<Profile["shelf"]> = {}, more: Partial<Profile> = {}): Profile => ({
   id, name: id, age: 30, gender: null, city: "", bio: "", looking_for: [], platforms: [], hobbies: [],
-  pets: null, kids: null, drinking: null, theme: "Charmed", photos: [], shelf: { games: [], movies: [], shows: [], books: [], ...shelf }, ...more,
+  pets: null, kids: null, drinking: null, theme: "Charmed", photos: [], miles: null, shelf: { games: [], movies: [], shows: [], books: [], ...shelf }, ...more,
 });
 
 function contrast(a: string, b: string) {

@@ -408,7 +408,12 @@ async fn profiles_are_for_members_only(db: PgPool) {
         .as_str()
         .unwrap()
         .to_owned();
-    for path in ["/me", "/people", &format!("/people/{id}")] {
+    for path in [
+        "/me",
+        "/people",
+        "/places?q=dallas",
+        &format!("/people/{id}"),
+    ] {
         for cookie in [None, Some("session=made-up")] {
             let res = site.send("GET", path, cookie, None).await;
             assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{path}");
@@ -427,7 +432,7 @@ async fn viewing_people(db: PgPool) {
         .to_owned();
     assert_eq!(
         site.get("/people", &sam).await.body,
-        json!([]),
+        json!({ "total": 0, "people": [] }),
         "unfinished profiles aren't listed"
     );
 
@@ -441,10 +446,11 @@ async fn viewing_people(db: PgPool) {
     .unwrap();
 
     let list = site.get("/people", &sam).await.body;
-    assert_eq!(list[0]["name"], "ana");
+    assert_eq!(list["people"][0]["name"], "ana");
+    assert!(list["people"][0].get("interested_in").is_none());
     assert_eq!(
-        site.get("/people", &ana).await.body,
-        json!([]),
+        site.get("/people", &ana).await.body["total"],
+        0,
         "you aren't in your own list"
     );
     let res = site.get(&format!("/people/{id}"), &sam).await;
@@ -550,6 +556,7 @@ async fn editing_checks_everything(db: PgPool) {
         ("/name", json!(" ")),
         ("/name", json!("x".repeat(41))),
         ("/city", json!("")),
+        ("/city", json!("Nowhere, ZZ")),
         ("/looking_for", json!([])),
         ("/looking_for", json!(["Money"])),
         ("/gender", json!("Wizard")),
@@ -750,4 +757,110 @@ async fn ordering_and_removing_photos(db: PgPool) {
         .unwrap();
     site.app.clean_up().await.unwrap();
     assert_eq!(site.files(), 0, "deleting an account deletes its photos");
+}
+
+/// Adds people without going through sign-up. Everyone is 30 and looking for friends unless `more` says otherwise.
+async fn add(site: &Site, name: &str, city: &str, more: Value) {
+    let cookie = site.member(name).await;
+    let mut body = edit();
+    body["name"] = name.into();
+    body["city"] = city.into();
+    for (key, value) in more.as_object().unwrap() {
+        body[key] = value.clone();
+    }
+    let res = site.put("/me", &cookie, body).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+}
+
+#[sqlx::test]
+async fn searching(db: PgPool) {
+    let site = Site::new(db);
+    let shelf =
+        |games: Value| json!({ "games": games, "movies": [], "shows": [], "books": ["Piranesi"] });
+    add(&site, "Far", "Seattle, WA", json!({ "gender": "Woman", "platforms": ["Switch"], "shelf": shelf(json!(["Pokémon Go", "Hades"])) })).await;
+    add(&site, "Near", "plano tx", json!({ "gender": "Man", "looking_for": ["Dating"], "shelf": shelf(json!(["hades", "Catan"])) })).await;
+    add(&site, "Mid", "Austin, TX", json!({ "gender": null, "hobbies": ["Baking"], "shelf": shelf(json!(["Baldur’s Gate 3"])) })).await;
+    let sam = site.member("sam").await;
+    for (name, age) in [("Far", 22), ("Near", 30), ("Mid", 45)] {
+        sqlx::query("update profiles set birthdate = current_date - make_interval(years => $2, days => 9) where name = $1")
+            .bind(name).bind(age).execute(&site.db).await.unwrap();
+    }
+
+    // Without a city of your own there are no distances, and everyone still shows up.
+    let all = site.get("/people", &sam).await.body;
+    assert_eq!(
+        (&all["total"], &all["people"][0]["miles"]),
+        (&json!(3), &Value::Null)
+    );
+
+    let mut body = edit();
+    body["city"] = "Richardson, TX".into();
+    assert_eq!(
+        site.put("/me", &sam, body).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let all = site.get("/people", &sam).await.body;
+    assert_eq!(
+        all["people"][0]["city"], "Plano, TX",
+        "saved the way the list writes it"
+    );
+    let miles: Vec<i64> = (0..3)
+        .map(|i| all["people"][i]["miles"].as_i64().unwrap())
+        .collect();
+    assert!(
+        (4..12).contains(&miles[0])
+            && (170..210).contains(&miles[1])
+            && (1650..1720).contains(&miles[2]),
+        "{miles:?}"
+    );
+    let one = site
+        .get(
+            &format!("/people/{}", all["people"][2]["id"].as_str().unwrap()),
+            &sam,
+        )
+        .await
+        .body;
+    assert_eq!(one["miles"], miles[2]);
+
+    for (query, names) in [
+        ("", vec!["Near", "Mid", "Far"]),
+        ("gender=Woman", vec!["Far"]),
+        ("gender=Woman&gender=Man", vec!["Near", "Far"]),
+        ("miles=25", vec!["Near"]),
+        ("miles=500", vec!["Near", "Mid"]),
+        ("youngest=23&oldest=45", vec!["Near", "Mid"]),
+        ("oldest=22", vec!["Far"]),
+        ("platform=Switch", vec!["Far"]),
+        ("goal=Dating", vec!["Near", "Mid", "Far"]),
+        ("goal=Friends", vec!["Mid", "Far"]),
+        ("game=Hades", vec!["Near", "Far"]),
+        ("game=Hades&game=Catan", vec!["Near"]),
+        ("q=near", vec!["Near"]),
+        ("q=seattle", vec!["Far"]),
+        ("q=pokemon", vec!["Far"]),
+        ("q=BAKING+austin", vec!["Mid"]),
+        ("q=baking+seattle", vec![]),
+        ("q=baldur's", vec!["Mid"]),
+        ("q=baldur%E2%80%99s", vec!["Mid"]),
+        ("q=piranesi&miles=100", vec!["Near"]),
+        ("q=%25", vec![]),
+        ("q=_", vec![]),
+        ("from=2", vec!["Far"]),
+        ("from=3", vec![]),
+    ] {
+        let res = site.get(&format!("/people?{query}"), &sam).await;
+        assert_eq!(res.status, StatusCode::OK, "{query}");
+        let found: Vec<&str> = res.body["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(found, names, "{query}");
+    }
+    assert_eq!(site.get("/people?from=2", &sam).await.body["total"], 3);
+    assert_eq!(
+        site.get("/places?q=richardso", &sam).await.body[0],
+        "Richardson, TX"
+    );
 }

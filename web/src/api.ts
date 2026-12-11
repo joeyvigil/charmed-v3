@@ -6,6 +6,8 @@ export type Profile = {
   age: number;
   gender: string | null;
   city: string;
+  /** From your city to theirs. Null if you haven't picked a city yet. */
+  miles: number | null;
   bio: string;
   looking_for: string[];
   platforms: string[];

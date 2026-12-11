@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useBlocker, useNavigate } from "react-router";
-import { ApiError, type Kind, type Me, messageOf, photoUrl, post, put, remove } from "../api";
-import { DRINKING, GENDERS, GOALS, HOBBIES, KIDS, MAX_HOBBIES, MAX_PHOTOS, PETS, PLATFORMS, SHELF_LIMIT, TITLES } from "../options";
+import { ApiError, get, type Kind, type Me, messageOf, photoUrl, post, put, remove } from "../api";
+import { DRINKING, GENDER_NAMES, GENDERS, GOALS, HOBBIES, KIDS, MAX_HOBBIES, MAX_PHOTOS, PETS, PLATFORMS, SHELF_LIMIT, TITLES } from "../options";
 import { KINDS, spines, themeOf } from "../profile";
 import { useMe, useSession } from "../session";
 import { shrink } from "../shrink";
@@ -9,8 +9,8 @@ import themes from "../themes.json";
 import { ProfileView, themeColors } from "./ProfilePage";
 
 /** What the Save button saves. Photos are separate: they're saved as soon as you add them. */
-type Draft = Omit<Me, "id" | "age" | "photos">;
-const draftOf = ({ id: _, age: __, photos: ___, ...draft }: Me): Draft => draft;
+type Draft = Omit<Me, "id" | "age" | "miles" | "photos">;
+const draftOf = ({ id: _, age: __, miles: ___, photos: ____, ...draft }: Me): Draft => draft;
 
 export function EditProfile() {
   const me = useMe();
@@ -86,7 +86,7 @@ export function EditProfile() {
                 <label>First name<input value={draft.name} maxLength={40} autoComplete="given-name" onChange={(e) => change({ name: e.target.value })} /></label>
                 <Select label="I am a" blank="Prefer not to say" options={GENDERS} value={draft.gender} onChange={(gender) => change({ gender })} />
               </div>
-              <label>City<input value={draft.city} maxLength={80} placeholder="Chicago, IL" onChange={(e) => change({ city: e.target.value })} /></label>
+              <CityPicker value={draft.city} onChange={(city) => change({ city })} />
               <label>Bio
                 <textarea rows={5} maxLength={1000} value={draft.bio} placeholder="What are you playing, and what would you like someone to ask you about?" onChange={(e) => change({ bio: e.target.value })} />
               </label>
@@ -99,7 +99,7 @@ export function EditProfile() {
             <Section title="Looking for">
               <Choices label="Looking for" options={GOALS} value={draft.looking_for} onChange={(looking_for) => change({ looking_for })} />
               <h3>Interested in</h3>
-              <Choices label="Interested in" options={GENDERS} names={{ Woman: "Women", Man: "Men", Nonbinary: "Nonbinary people" }} value={draft.interested_in} onChange={(interested_in) => change({ interested_in })} />
+              <Choices label="Interested in" options={GENDERS} names={GENDER_NAMES} value={draft.interested_in} onChange={(interested_in) => change({ interested_in })} />
               <p className="small">Only you can see who you're interested in.</p>
             </Section>
             <HobbyEditor value={draft.hobbies} onChange={(hobbies) => change({ hobbies })} />
@@ -139,6 +139,30 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2>{title}</h2>
       {children}
     </section>
+  );
+}
+
+function CityPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [places, setPlaces] = useState<string[]>([]);
+  const [typed, setTyped] = useState("");
+  useEffect(() => {
+    if (typed.trim().length < 2) return setPlaces([]);
+    const abort = new AbortController();
+    const timer = setTimeout(() => {
+      get<string[]>(`/places?q=${encodeURIComponent(typed)}`, abort.signal).then(setPlaces).catch(() => {}); // Saving explains any problem.
+    }, 150);
+    return () => { clearTimeout(timer); abort.abort(); };
+  }, [typed]);
+  return (
+    <div>
+      <label>City
+        <input value={value} maxLength={80} placeholder="Start typing, then pick yours" autoComplete="off" onChange={(e) => { onChange(e.target.value); setTyped(e.target.value); }} />
+      </label>
+      <div className="chips places" role="group" aria-label="Matching cities">
+        {typed && places.map((p) => <Chip key={p} on={false} onClick={() => { onChange(p); setTyped(""); }}>{p}</Chip>)}
+      </div>
+      <p className="small">People see your city and roughly how far away it is, never where you are.</p>
+    </div>
   );
 }
 

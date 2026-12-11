@@ -1,0 +1,48 @@
+import type { Me } from "./api";
+
+/*
+ * The filters live in the page's address, so going back, reloading or bookmarking keeps them:
+ * q, show (genders with commas, or "any"), within, on, for, min, max and any number of game.
+ */
+
+/** Who to show until you pick something: the people you said you're interested in. */
+export const usualShow = (me: Me) => (me.interested_in.length ? me.interested_in.join(",") : "any");
+
+export const showOf = (filters: URLSearchParams, me: Me) => filters.get("show") ?? usualShow(me);
+
+/** Ages that are still being typed, such as "2", are left out. */
+function age(text: string | null) {
+  const n = Number(text);
+  return Number.isInteger(n) && n >= 18 && n <= 99 ? String(n) : "";
+}
+
+/** The same search in the API's words. */
+export function apiQuery(filters: URLSearchParams, me: Me) {
+  const api = new URLSearchParams();
+  const add = (name: string, value: string | null) => value && api.append(name, value);
+  add("q", filters.get("q")?.trim() ?? "");
+  const show = showOf(filters, me);
+  if (show !== "any") for (const gender of show.split(",")) add("gender", gender);
+  if (me.city) add("miles", filters.get("within"));
+  add("platform", filters.get("on"));
+  add("goal", filters.get("for"));
+  add("youngest", age(filters.get("min")));
+  add("oldest", age(filters.get("max")));
+  for (const game of filters.getAll("game")) add("game", game);
+  return api.toString();
+}
+
+/** Counts what's behind the Filters button. The text box is always in view. */
+export function filterCount(filters: URLSearchParams, me: Me) {
+  const set = ["within", "on", "for"].filter((k) => filters.get(k)).length;
+  const ages = age(filters.get("min")) || age(filters.get("max")) ? 1 : 0;
+  return set + ages + (showOf(filters, me) === "any" ? 0 : 1) + filters.getAll("game").length;
+}
+
+/** Cities are big, so exact miles would promise too much. */
+export function distanceText(miles: number | null) {
+  if (miles === null) return "";
+  if (miles < 10) return "under 10 miles";
+  const step = miles < 100 ? 5 : 10;
+  return `${(Math.round(miles / step) * step).toLocaleString("en-US")} miles`;
+}

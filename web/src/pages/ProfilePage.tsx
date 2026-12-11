@@ -1,7 +1,8 @@
 import { type CSSProperties, type ReactNode, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { type Profile, photoUrl } from "../api";
 import { goalText, KINDS, list, loveText, playText, spines, themeOf, whereText } from "../profile";
+import { distanceText } from "../search";
 import { useLoad, useMe } from "../session";
 
 export function MyProfile() {
@@ -21,7 +22,14 @@ export function PersonProfile() {
       </main>
     );
   }
-  return data ? <ProfileView key={data.id} p={data} above={<Link to="/">Back to people</Link>} /> : <main />;
+  return data ? <ProfileView key={data.id} p={data} above={<Back />} /> : <main />;
+}
+
+/** Back to the same search, if that's where you came from. */
+function Back() {
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  return <Link to="/" onClick={(e) => { if (state?.fromSearch) { e.preventDefault(); navigate(-1); } }}>Back to people</Link>;
 }
 
 export function themeColors(name: string) {
@@ -44,7 +52,7 @@ export function ProfileView({ p, above }: { p: Profile; above: ReactNode }) {
           <div className="about">
             <div className="intro">
               <h1>{p.name}, {p.age}</h1>
-              {whereText(p) && <p>{whereText(p)}</p>}
+              {whereText(p) && <p>{whereText(p)}{p.id !== me.id && p.miles !== null && `, ${p.miles < 10 ? "" : "about "}${distanceText(p.miles)} away`}</p>}
               {goalText(p) && <p><b>{goalText(p)}</b></p>}
             </div>
             {p.bio && <p className="bio">{p.bio}</p>}

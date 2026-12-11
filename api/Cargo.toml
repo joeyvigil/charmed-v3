@@ -7,7 +7,7 @@ edition = "2024"
 anyhow = "1.0.105"
 argon2 = "0.6.0"
 axum = "0.8.9"
-axum-extra = { version = "0.12.6", features = ["cookie"] }
+axum-extra = { version = "0.12.6", features = ["cookie", "query"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde"] }
 getrandom = "0.4.4"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }

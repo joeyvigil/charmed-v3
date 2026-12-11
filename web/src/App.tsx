@@ -1,5 +1,4 @@
-import { useEffect } from "react";
-import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, NavLink, Outlet, Route, Routes, ScrollRestoration, useLocation, useNavigate } from "react-router";
 import { post } from "./api";
 import { EditProfile } from "./pages/EditProfile";
 import { MyProfile, PersonProfile } from "./pages/ProfilePage";
@@ -10,11 +9,6 @@ import { useSession } from "./session";
 
 export function App() {
   const { me } = useSession();
-  const { pathname } = useLocation();
-  // The braces matter: newer browsers return a promise from scrollTo, and React would take it for a cleanup function.
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
   return (
     <Routes>
       <Route element={<Layout />}>
@@ -68,6 +62,8 @@ function Layout() {
         </div>
       </header>
       <Outlet />
+      {/* A new page starts at the top, and going back returns to where you were. */}
+      <ScrollRestoration />
     </>
   );
 }

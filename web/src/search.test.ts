@@ -1,0 +1,37 @@
+import { expect, test } from "vitest";
+import type { Me } from "./api";
+import { apiQuery, distanceText, filterCount } from "./search";
+
+const me = { city: "Richardson, TX", interested_in: ["Woman", "Nonbinary"] } as Me;
+const query = (address: string, who = me) => apiQuery(new URLSearchParams(address), who);
+
+test("starts with the people you're interested in", () => {
+  expect(query("")).toBe("gender=Woman&gender=Nonbinary");
+  expect(query("show=any")).toBe("");
+  expect(query("show=Man")).toBe("gender=Man");
+  expect(query("", { ...me, interested_in: [] })).toBe("");
+});
+
+test("passes on every filter", () => {
+  expect(query("show=any&q=+hiking+&within=100&on=PC&for=Dating&min=25&max=40&game=D%26D&game=Hades")).toBe(
+    "q=hiking&miles=100&platform=PC&goal=Dating&youngest=25&oldest=40&game=D%26D&game=Hades",
+  );
+});
+
+test("leaves out what can't be used", () => {
+  expect(query("show=any&min=2&max=400")).toBe("");
+  expect(query("show=any&within=25", { ...me, city: "" })).toBe("");
+});
+
+test("counts the filters", () => {
+  const count = (address: string) => filterCount(new URLSearchParams(address), me);
+  expect(count("q=x&show=any")).toBe(0);
+  expect(count("")).toBe(1);
+  expect(count("show=any&min=20&max=30&within=25&game=a&game=b")).toBe(4);
+});
+
+test("rounds distances", () => {
+  expect([null, 0, 9, 12, 93, 98, 187, 1687].map(distanceText)).toEqual([
+    "", "under 10 miles", "under 10 miles", "10 miles", "95 miles", "100 miles", "190 miles", "1,690 miles",
+  ]);
+});

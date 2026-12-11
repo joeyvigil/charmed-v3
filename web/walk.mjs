@@ -74,9 +74,16 @@ try {
   await step("the required parts are asked for", async () => {
     await button("Save and see people").click();
     await see("Add your city");
+    await fill("City", "Nowhereville");
+    await button("Dating").click();
+    await button("Save and see people").click();
+    await see("don't know that city");
+    await button("Dating").click();
   });
   await step("fill in the profile", async () => {
-    await fill("City", "Chicago, IL");
+    await fill("City", "chica");
+    await button("Chicago, IL").click();
+    await button("Women").click();
     await page.locator("textarea").fill("Map maker at work, map completionist at home.");
     await button("Dating").click();
     for (const game of ["Hades", "Catan"]) await button(game).click();
@@ -102,6 +109,7 @@ try {
   await step("save", async () => {
     await button("Save and see people").click();
     await page.waitForFunction(() => location.pathname === "/");
+    await see("Rosa");
     await look("people");
     await button("My profile").click();
     await see("My Own Game");
@@ -109,9 +117,29 @@ try {
   });
   await step("view someone", async () => {
     await page.goto(SITE);
+    await page.locator("select").fill("any");
+    await see("people");
+    // Theo is the only sample person with this hobby, and is in Indianapolis.
+    await page.locator("input[type=search]").fill("running");
+    await see("1 person");
     await page.locator(".people li a").click();
-    await see("On the shelf");
+    await see("miles away");
     await look("person");
+    await button("Back to people").click();
+    await see("1 person");
+    if ((await page.$eval("input[type=search]", (i) => i.value)) !== "running") throw new Error("the search was forgotten");
+  });
+  await step("filter people", async () => {
+    await page.locator(".bar label:nth-child(2) select").fill("25");
+    await see("Nobody matches all of that yet");
+    await look("nobody");
+    await button("Clear filters").click();
+    await see("Theo");
+    await button("Catan").click();
+    await page.waitForFunction(() => !document.querySelector(".results[aria-busy=true]") && !document.querySelector(".results").innerText.includes("Theo"));
+    await page.setViewport({ width: 390, height: 844 });
+    await button("Filters (1)").click();
+    await look("filters");
   });
   await step("log out and back in", async () => {
     await button("Log out").click();

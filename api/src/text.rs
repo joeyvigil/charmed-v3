@@ -14,6 +14,8 @@ pub fn line(what: &str, text: &str, max: usize) -> Result<String> {
         .join(" ")
         .chars()
         .filter(|c| !is_invisible(*c))
+        // Phones type a curly apostrophe. With a plain one, the same title is always written the same.
+        .map(|c| if c == '’' { '\'' } else { c })
         .collect();
     check(what, text, max)
 }

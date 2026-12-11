@@ -2,6 +2,7 @@ import type { Kind } from "./api";
 
 // The API checks against the same lists in api/src/people.rs.
 export const GENDERS = ["Woman", "Man", "Nonbinary"];
+export const GENDER_NAMES: Record<string, string> = { Woman: "Women", Man: "Men", Nonbinary: "Nonbinary people" };
 export const GOALS = ["Dating", "Friends", "Someone to play with"];
 export const PLATFORMS = ["PC", "Switch", "PlayStation", "Xbox", "Mobile", "Tabletop"];
 export const PETS = ["Dog", "Cat", "Dog and cat", "Other pets", "No pets", "Want someday"];
