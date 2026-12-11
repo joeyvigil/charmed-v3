@@ -1,3 +1,4 @@
+mod admin;
 mod auth;
 mod config;
 mod email;
@@ -101,6 +102,15 @@ pub fn router(app: App) -> Router {
         .route("/messages/{id}", get(messages::thread).post(messages::send))
         .route("/messages/{id}/decline", post(messages::decline))
         .route("/live", get(live::connect))
+        .route("/admin/reports", get(admin::reports))
+        .route("/admin/suspended", get(admin::suspended))
+        .route("/admin/people/{id}/resolve", post(admin::resolve))
+        .route("/admin/people/{id}/suspend", post(admin::suspend))
+        .route("/admin/people/{id}/unsuspend", post(admin::unsuspend))
+        .route(
+            "/admin/photos/{id}",
+            axum::routing::delete(admin::remove_photo),
+        )
         .fallback(|| async { error::Error::NotFound })
         .layer(DefaultBodyLimit::max(64 * 1024))
         // Everything here depends on who is asking.

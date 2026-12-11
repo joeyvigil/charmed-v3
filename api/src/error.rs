@@ -17,6 +17,7 @@ pub enum Error {
     Unverified,
     BadLink,
     LoggedOut,
+    Suspended,
     NotFound,
     TooMany,
     Internal(anyhow::Error),
@@ -57,6 +58,11 @@ impl IntoResponse for Error {
                 StatusCode::UNAUTHORIZED,
                 "logged_out",
                 "Log in first.".into(),
+            ),
+            Error::Suspended => (
+                StatusCode::FORBIDDEN,
+                "suspended",
+                "This account is suspended because of a report about it.".into(),
             ),
             Error::NotFound => (
                 StatusCode::NOT_FOUND,

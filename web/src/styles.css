@@ -187,6 +187,25 @@ textarea { height: auto; padding-block: 12px; line-height: 1.5; resize: vertical
 .quote b { flex: 1; }
 .quote .text { align-self: center; }
 
+/* Admin */
+.admin { display: flex; flex-direction: column; gap: 20px; padding-block: 28px 56px; }
+.admin h1 { font-size: 40px; }
+.admin .tabs { max-width: 420px; }
+.case { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 24px; padding: 24px; border-radius: 20px; background: #fff1f4; }
+.case h2 { font-size: 28px; }
+.case h3 { margin: 0 0 8px; font: 800 18px/1.2 var(--display); }
+.case .who, .case .what { display: flex; flex-direction: column; gap: 12px; }
+.case ul { display: flex; flex-direction: column; gap: 10px; }
+.quoted { margin-top: 4px; padding: 8px 12px; border-left: 4px solid #ffd0dc; background: #fff; white-space: pre-line; }
+.shots { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.shots li { display: flex; flex-direction: column; gap: 6px; }
+.shots img { display: block; width: 100%; aspect-ratio: 1; border-radius: 12px; object-fit: cover; }
+.shots .secondary { min-height: 40px; padding: 0 10px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.actions .primary { min-height: 48px; padding: 8px 20px; font-size: 16px; }
+.suspended { display: flex; flex-direction: column; gap: 10px; }
+.suspended li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; border-radius: 16px; background: #fff1f4; }
+
 /* Edit profile */
 .places { margin: 8px 0; }
 .places:empty { margin: 4px 0; }
@@ -246,7 +265,8 @@ button.spine.empty { border: 2px dashed var(--soft); border-bottom: 0; backgroun
   .filters.open { display: flex; }
   .profile { --band-height: 260px; }
   .columns { grid-template-columns: minmax(0, 1fr); }
-  .two { grid-template-columns: minmax(0, 1fr); }
+  .two, .case { grid-template-columns: minmax(0, 1fr); }
+  .case { padding: 16px; }
   .shelfbox { padding: 16px 6px; }
   .intro { min-height: 0; color: var(--fg); }
   .intro .message { background: var(--band); color: var(--on-band); }

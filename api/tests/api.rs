@@ -1273,3 +1273,288 @@ async fn new_messages_arrive_live(db: PgPool) {
         )
     );
 }
+
+async fn make_admin(site: &Site, cookie: &str) {
+    let id = uuid::Uuid::parse_str(&id_of(site, cookie).await).unwrap();
+    sqlx::query("update users set is_admin = true where id = $1")
+        .bind(id)
+        .execute(&site.db)
+        .await
+        .unwrap();
+}
+
+async fn decide(site: &Site, who: &str, path: &str, note: &str) -> Reply {
+    site.send("POST", path, Some(who), Some(json!({ "note": note })))
+        .await
+}
+
+#[sqlx::test]
+async fn admin_pages_are_for_admins_only(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let ana_id = id_of(&site, &ana).await;
+    assert_eq!(site.get("/me", &sam).await.body["admin"], false);
+    for path in ["/admin/reports", "/admin/suspended"] {
+        assert_eq!(
+            site.get(path, &sam).await.status,
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
+    let res = decide(
+        &site,
+        &sam,
+        &format!("/admin/people/{ana_id}/suspend"),
+        "Spam",
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    make_admin(&site, &sam).await;
+    assert_eq!(site.get("/me", &sam).await.body["admin"], true);
+    assert_eq!(site.get("/admin/reports", &sam).await.body, json!([]));
+    assert_eq!(site.get("/me", &ana).await.body["admin"], false);
+}
+
+#[sqlx::test]
+async fn reviewing_reports(db: PgPool) {
+    let site = Site::new(db);
+    let boss = add(&site, "Boss", "Austin, TX", json!({})).await;
+    make_admin(&site, &boss).await;
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let kim = add(&site, "Kim", "Plano, TX", json!({})).await;
+    let (sam_id, ana_id, kim_id) = (
+        id_of(&site, &sam).await,
+        id_of(&site, &ana).await,
+        id_of(&site, &kim).await,
+    );
+    say(&site, &sam, &ana_id, "Hi Ana").await;
+    say(&site, &sam, &kim_id, "Hi Kim").await;
+    say(&site, &ana, &sam_id, "Hello").await;
+    let report = async |who: &str, reason: &str| {
+        let body = json!({ "reason": reason, "note": "Keeps writing" });
+        site.send(
+            "POST",
+            &format!("/people/{sam_id}/report"),
+            Some(who),
+            Some(body),
+        )
+        .await
+        .status
+    };
+    assert_eq!(
+        report(&ana, "Unwanted messages").await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(report(&kim, "Fake profile").await, StatusCode::NO_CONTENT);
+
+    let cases = site.get("/admin/reports", &boss).await.body;
+    assert_eq!(
+        cases.as_array().unwrap().len(),
+        1,
+        "one card per person reported"
+    );
+    let case = &cases[0];
+    assert_eq!(case["person"]["name"], "Sam");
+    let reports: Vec<(&str, &str)> = case["reports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["reason"].as_str().unwrap(),
+                r["reporter_name"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        reports,
+        vec![("Unwanted messages", "Ana"), ("Fake profile", "Kim")]
+    );
+    let sent: Vec<&str> = case["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["body"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        sent,
+        vec!["Hi Ana", "Hi Kim"],
+        "only what Sam sent to the people who reported him"
+    );
+
+    let resolve = format!("/admin/people/{sam_id}/resolve");
+    assert_eq!(
+        decide(&site, &boss, &resolve, " ").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        decide(&site, &boss, &resolve, "Just friendly").await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(site.get("/admin/reports", &boss).await.body, json!([]));
+    assert_eq!(
+        decide(&site, &boss, &resolve, "Again").await.status,
+        StatusCode::NOT_FOUND,
+        "nothing left open"
+    );
+    let outcome: String = sqlx::query_scalar("select distinct outcome from reports")
+        .fetch_one(&site.db)
+        .await
+        .unwrap();
+    assert_eq!(outcome, "Just friendly");
+    assert_eq!(
+        site.get(&format!("/people/{sam_id}"), &ana).await.status,
+        StatusCode::OK,
+        "closing changes nothing for Sam"
+    );
+}
+
+#[sqlx::test]
+async fn suspending_and_undoing_it(db: PgPool) {
+    let site = Site::new(db);
+    let boss = add(&site, "Boss", "Austin, TX", json!({})).await;
+    make_admin(&site, &boss).await;
+    let sam = add(&site, "sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let (sam_id, ana_id, boss_id) = (
+        id_of(&site, &sam).await,
+        id_of(&site, &ana).await,
+        id_of(&site, &boss).await,
+    );
+    say(&site, &sam, &ana_id, "Hi").await;
+    site.send(
+        "POST",
+        &format!("/people/{sam_id}/report"),
+        Some(&ana),
+        Some(json!({ "reason": "Seems under 18" })),
+    )
+    .await;
+
+    let suspend = format!("/admin/people/{sam_id}/suspend");
+    assert_eq!(
+        decide(
+            &site,
+            &boss,
+            &format!("/admin/people/{boss_id}/suspend"),
+            "Oops"
+        )
+        .await
+        .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        decide(&site, &boss, &suspend, "Said he's 16").await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        decide(&site, &boss, &suspend, "Twice").await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    assert_eq!(
+        site.get("/me", &sam).await.status,
+        StatusCode::UNAUTHORIZED,
+        "logged out everywhere"
+    );
+    let res = site
+        .post("/auth/login", login("sam", "correct horse"))
+        .await;
+    assert_eq!(
+        (res.status, &res.body["code"]),
+        (StatusCode::FORBIDDEN, &json!("suspended"))
+    );
+    let res = site
+        .post("/auth/login", login("sam", "wrong password"))
+        .await;
+    assert_eq!(
+        res.body["code"], "bad_login",
+        "only the right password finds out"
+    );
+    assert_eq!(
+        site.get("/people", &ana).await.body["total"],
+        1,
+        "only Boss is left to see"
+    );
+    assert_eq!(
+        site.get(&format!("/people/{sam_id}"), &ana).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(site.get("/messages", &ana).await.body, json!([]));
+    assert_eq!(
+        say(&site, &ana, &sam_id, "Hi?").await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        site.get("/admin/reports", &boss).await.body,
+        json!([]),
+        "his reports were closed"
+    );
+    let list = site.get("/admin/suspended", &boss).await.body;
+    assert_eq!(
+        (&list[0]["name"], &list[0]["reason"]),
+        (&json!("sam"), &json!("Said he's 16"))
+    );
+
+    let res = site
+        .send(
+            "POST",
+            &format!("/admin/people/{sam_id}/unsuspend"),
+            Some(&boss),
+            None,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        site.post("/auth/login", login("sam", "correct horse"))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        site.get("/messages", &ana).await.body[0]["name"],
+        "sam",
+        "everything is back"
+    );
+}
+
+#[sqlx::test]
+async fn admins_can_remove_a_photo(db: PgPool) {
+    let site = Site::new(db);
+    let boss = add(&site, "Boss", "Austin, TX", json!({})).await;
+    make_admin(&site, &boss).await;
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let res = site
+        .upload(
+            &sam,
+            "image/png",
+            picture(300, 300, image::ImageFormat::Png),
+        )
+        .await;
+    let photo = res.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        site.send(
+            "DELETE",
+            &format!("/admin/photos/{photo}"),
+            Some(&sam),
+            None
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        site.send(
+            "DELETE",
+            &format!("/admin/photos/{photo}"),
+            Some(&boss),
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(site.get("/me", &sam).await.body["photos"], json!([]));
+    assert_eq!(site.files(), 0, "the files are gone right away");
+}

@@ -7,7 +7,18 @@ import { distanceText } from "../search";
 import { useLoad, useMe } from "../session";
 
 export function MyProfile() {
-  return <ProfileView p={useMe()} above={<>How others see you<span className="links"><Link to="/me/edit">Edit profile</Link><LogOut /></span></>} />;
+  return <ProfileView p={useMe()} above={<>How others see you<MyLinks /></>} />;
+}
+
+function MyLinks() {
+  const me = useMe();
+  return (
+    <span className="links">
+      {me.admin && <Link to="/admin">Admin</Link>}
+      <Link to="/me/edit">Edit profile</Link>
+      <LogOut />
+    </span>
+  );
 }
 
 export function PersonProfile() {

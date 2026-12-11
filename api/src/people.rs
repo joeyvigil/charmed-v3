@@ -57,6 +57,8 @@ pub struct Me {
     #[serde(flatten)]
     profile: Profile,
     interested_in: Vec<String>,
+    /// Can review reports.
+    admin: bool,
 }
 
 /// Every profile query starts here, so people who haven't confirmed their email never show up. $1 is who is asking.
@@ -74,7 +76,7 @@ macro_rules! profiles {
              join profiles me on me.user_id = $1
              -- Blocks hide people from each other both ways. Offset 0 makes Postgres look up each person's account by id. Left to guess, it once took 45 seconds.
              cross join lateral (
-                 select created_at from users where id = p.user_id and email_verified_at is not null
+                 select created_at from users where id = p.user_id and email_verified_at is not null and suspended_at is null
                    and not exists (select from blocks where (blocker, blocked) in (($1, p.user_id), (p.user_id, $1)))
                  offset 0) u
              cross join lateral (select date_part('year', age(p.birthdate))::int as age) a
@@ -87,9 +89,14 @@ macro_rules! profiles {
 pub async fn me(State(app): State<App>, Member(id): Member) -> Result<Json<Me>> {
     let mut profile = find(&app, id, id).await?;
     let interested_in = std::mem::take(&mut profile.interested_in);
+    let admin = sqlx::query_scalar("select is_admin from users where id = $1")
+        .bind(id)
+        .fetch_one(&app.db)
+        .await?;
     Ok(Json(Me {
         profile,
         interested_in,
+        admin,
     }))
 }
 

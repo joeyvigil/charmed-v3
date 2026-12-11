@@ -75,6 +75,7 @@ macro_rules! visible {
              cross join lateral (select case when c.a = $1 then c.b else c.a end as id,
                                         case when c.a = $1 then c.a_read else c.b_read end as seen) o
              join profiles p on p.user_id = o.id
+             join users ou on ou.id = o.id and ou.suspended_at is null
              where $1 in (c.a, c.b)
                and (c.declined_at is null or c.started_by = $1)
                and not exists (select from blocks where (blocker, blocked) in (($1, o.id), (o.id, $1))) ",
@@ -211,7 +212,8 @@ async fn find(app: &App, me: Uuid, person: Uuid) -> Result<Option<(Uuid, Standin
 /// Someone you can write to: a confirmed member with a finished profile, and no block either way.
 async fn visible_person(app: &App, me: Uuid, person: Uuid) -> Result<String> {
     sqlx::query_scalar(
-        "select p.name from profiles p join users u on u.id = p.user_id and u.email_verified_at is not null
+        "select p.name from profiles p
+         join users u on u.id = p.user_id and u.email_verified_at is not null and u.suspended_at is null
          where p.user_id = $2 and p.user_id <> $1 and p.city <> ''
            and not exists (select from blocks where (blocker, blocked) in (($1, $2), ($2, $1)))",
     )

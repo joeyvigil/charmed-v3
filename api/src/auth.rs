@@ -53,7 +53,8 @@ impl FromRequestParts<App> for Member {
         let jar = CookieJar::from_headers(&parts.headers);
         let token = jar.get(COOKIE).ok_or(Error::LoggedOut)?.value();
         sqlx::query_scalar(
-            "select user_id from sessions where token_hash = $1 and expires_at > now()",
+            "select s.user_id from sessions s join users u on u.id = s.user_id and u.suspended_at is null
+             where s.token_hash = $1 and s.expires_at > now()",
         )
         .bind(hash_token(token))
         .fetch_optional(&app.db)
@@ -201,19 +202,23 @@ pub async fn login(
     app.limits
         .check(format!("login {email}"), 10, QUARTER_HOUR)?;
 
-    let user: Option<(Uuid, String, bool)> = sqlx::query_as(
-        "select id, password_hash, email_verified_at is not null from users where email = $1",
+    let user: Option<(Uuid, String, bool, bool)> = sqlx::query_as(
+        "select id, password_hash, email_verified_at is not null, suspended_at is not null from users where email = $1",
     )
     .bind(&email)
     .fetch_optional(&app.db)
     .await?;
-    let Some((id, hash, verified)) = user else {
+    let Some((id, hash, verified, suspended)) = user else {
         // Do the same work as for a real account, so the response time doesn't reveal which addresses exist.
         hash_password(&app, form.password).await?;
         return Err(Error::BadLogin);
     };
     if !password_matches(&app, form.password, hash).await? {
         return Err(Error::BadLogin);
+    }
+    // Only after the right password, so this doesn't reveal anything about an address.
+    if suspended {
+        return Err(Error::Suspended);
     }
     if !verified {
         app.limits.check(format!("mail {email}"), 5, HOUR)?;

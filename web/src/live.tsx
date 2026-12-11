@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { get, type Message } from "./api";
+import { ApiError, get, type Message } from "./api";
 import { useSession } from "./session";
 
 export type LiveEvent = { type: "message"; with: string; message: Message } | { type: "changed" };
@@ -17,12 +17,15 @@ export const useLive = () => useContext(Context);
 
 /** Keeps a WebSocket open while you're logged in, so new messages show up without reloading. */
 export function LiveProvider({ children }: { children: ReactNode }) {
-  const { me } = useSession();
+  const { me, clear } = useSession();
   const [unread, setUnread] = useState(0);
   const listeners = useRef(new Set<(e: LiveEvent) => void>());
   const refreshUnread = useCallback(() => {
-    get<number>("/messages/unread").then(setUnread).catch(() => {});
-  }, []);
+    get<number>("/messages/unread")
+      .then(setUnread)
+      // Such as after being suspended: the page goes back to logging in.
+      .catch((e) => e instanceof ApiError && e.code === "logged_out" && clear());
+  }, [clear]);
   const listen = useCallback((listener: (e: LiveEvent) => void) => {
     listeners.current.add(listener);
     return () => void listeners.current.delete(listener);

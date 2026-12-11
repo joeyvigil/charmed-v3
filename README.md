@@ -11,6 +11,7 @@ profile, and say hi. This is the third version, rebuilt to run on one small serv
 
 **Working now:** sign up, confirm your email, log in, set up your profile with photos, search for people with filters and distance,
 message each other (first messages go to Requests), report and block.
+Admins review reports at `/admin`.
 **Next:** forgot password, delete account and the legal pages.
 
 ## Run it
@@ -51,6 +52,8 @@ Each API test makes its own empty database, so your development data is safe.
 - Passwords are hashed with Argon2. Login and email tokens are stored only as hashes.
 - Photos are resized and stripped of hidden data such as location. They're kept in `data/photos` for now. Anyone who has a
   photo's address can open it, but the addresses are random and only members see them.
+- To make someone an admin (there's no button for it, on purpose):
+  `docker compose exec db psql -U charmed charmed_dev -c "update users set is_admin = true where email = 'them@example.com'"`
 - Cities come from `api/src/places.tsv`, made by `dev/places.py` from public US Census files. Distances are between
   cities. The site never asks for anyone's location.
 - The settings and their defaults are in `api/src/config.rs`.

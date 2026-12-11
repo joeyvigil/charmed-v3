@@ -201,6 +201,22 @@ try {
     await other.goto(`${SITE}/messages`);
     await see("Nothing here yet", other);
   });
+  await step("review the report as an admin", async () => {
+    docker("exec", "-T", "db", "psql", "-qU", "charmed", "charmed_dev", "-c", `update users set is_admin = true where email = '${email}'`);
+    await page.goto(`${SITE}/me`);
+    await button("Admin").click();
+    await see("Bea, 30");
+    await see("Fake profile");
+    await look("admin");
+    await page.locator("::-p-aria(Note)").fill("Walkthrough test");
+    await button("Suspend Bea").click();
+    await see("No reports to review.");
+    await see("Welcome back", other);
+    await button("Suspended").click();
+    await see("Walkthrough test");
+    await button("Undo").click();
+    await see("Nobody is suspended.");
+  });
   await step("log out and back in", async () => {
     await button("Profile").click();
     await button("Log out").click();
