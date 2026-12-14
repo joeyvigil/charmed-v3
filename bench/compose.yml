@@ -1,0 +1,46 @@
+# A load test copy of the site, shaped like the small server: the app and Postgres share one CPU and 1 GB, most of it
+# for Postgres, which keeps what it reads most in memory.
+# It has its own database full of made-up members, separate from charmed_dev. See bench/README.md.
+name: charmed-bench
+
+services:
+  db:
+    image: postgres:19
+    cpuset: "${BENCH_CPU:-3}"
+    mem_limit: 768m
+    environment:
+      POSTGRES_USER: charmed
+      POSTGRES_PASSWORD: charmed
+      POSTGRES_DB: charmed_bench
+    # The server has an SSD, where reading in index order is cheap; Postgres's default assumes a spinning disk and
+    # then avoids indexes, such as search's nearest-first one. With one CPU, parallel workers only add work.
+    # Plus statistics on every query, to see where the time goes: `select * from pg_stat_statements`.
+    command: ["postgres", "-c", "random_page_cost=1.1", "-c", "max_parallel_workers_per_gather=0",
+              "-c", "shared_preload_libraries=pg_stat_statements"]
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U charmed -d charmed_bench
+      interval: 2s
+      retries: 30
+
+  app:
+    build: ..
+    cpuset: "${BENCH_CPU:-3}"
+    mem_limit: 256m
+    environment:
+      DATABASE_URL: postgres://charmed:charmed@db:5432/charmed_bench
+      PUBLIC_URL: http://localhost:8200
+      RUST_LOG: warn
+    tmpfs:
+      - /data/photos:uid=65534
+    ports:
+      - "127.0.0.1:8200:8100"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db:

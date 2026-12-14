@@ -7,7 +7,7 @@ use axum::{
 };
 use axum_extra::extract::Query;
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, types::Json as Jsonb};
+use sqlx::{FromRow, Postgres, QueryBuilder, types::Json as Jsonb};
 use uuid::Uuid;
 
 use crate::{
@@ -65,25 +65,30 @@ pub struct Me {
     admin: bool,
 }
 
+/// What a profile query selects, with p as the profile and d.miles the distance from whoever is asking.
+macro_rules! columns {
+    () => {
+        "p.user_id as id, p.name, date_part('year', age(p.birthdate))::int as age, p.gender, p.city,
+         round(d.miles)::int as miles, p.bio, p.looking_for, p.platforms, p.hobbies, p.pets, p.kids, p.drinking,
+         p.theme, p.interested_in,
+         array(select id from photos where user_id = p.user_id order by position, id) as photos,
+         p.shelf"
+    };
+}
+
 /// Every profile query starts here, so people who haven't confirmed their email never show up. $1 is who is asking.
 macro_rules! profiles {
     ($rest:literal) => {
         concat!(
-            "select p.user_id as id, p.name, a.age, p.gender, p.city, round(d.miles)::int as miles, p.bio,
-                    p.looking_for, p.platforms, p.hobbies, p.pets, p.kids, p.drinking, p.theme, p.interested_in,
-                    array(select id from photos where user_id = p.user_id order by position, id) as photos,
-                    (select coalesce(jsonb_object_agg(kind, titles), '{}') from (
-                        select kind, jsonb_agg(title order by position) as titles
-                        from shelf_items where user_id = p.user_id group by kind) s) as shelf,
-                    count(*) over () as total
-             from profiles p
+            "select ",
+            columns!(),
+            " from profiles p
              join profiles me on me.user_id = $1
-             -- Blocks hide people from each other both ways. Offset 0 makes Postgres look up each person's account by id. Left to guess, it once took 45 seconds.
+             -- Blocks hide people from each other both ways.
              cross join lateral (
                  select created_at from users where id = p.user_id and email_verified_at is not null and suspended_at is null
                    and not exists (select from blocks where (blocker, blocked) in (($1, p.user_id), (p.user_id, $1)))
                  offset 0) u
-             cross join lateral (select date_part('year', age(p.birthdate))::int as age) a
              cross join lateral (select miles_between(me.lat, me.lon, p.lat, p.lon) as miles) d ",
             $rest
         )
@@ -169,24 +174,18 @@ pub async fn save(
     }
     let bio = text::paragraphs("bio", &edit.bio, 1000)?;
     let hobbies = titles("hobbies", "hobby", edit.hobbies, 10, 24)?;
-    let (mut kinds, mut positions, mut names) = (vec![], vec![], vec![]);
-    for (kind, label, one, list, max) in [
-        ("games", "games", "game", edit.shelf.games, 5),
-        ("movies", "movies", "movie", edit.shelf.movies, 3),
-        ("shows", "TV shows", "TV show", edit.shelf.shows, 3),
-        ("books", "books", "book", edit.shelf.books, 3),
-    ] {
-        for (i, title) in titles(label, one, list, max, 26)?.into_iter().enumerate() {
-            kinds.push(kind);
-            positions.push(i as i16 + 1);
-            names.push(title);
-        }
-    }
+    let shelf = Shelf {
+        games: titles("games", "game", edit.shelf.games, 5, 26)?,
+        movies: titles("movies", "movie", edit.shelf.movies, 3, 26)?,
+        shows: titles("TV shows", "TV show", edit.shelf.shows, 3, 26)?,
+        books: titles("books", "book", edit.shelf.books, 3, 26)?,
+    };
 
     let mut tx = app.db.begin().await?;
     sqlx::query(
         "update profiles set name = $2, gender = $3, interested_in = $4, looking_for = $5, city = $6, bio = $7,
-             platforms = $8, hobbies = $9, pets = $10, kids = $11, drinking = $12, theme = $13, lat = $14, lon = $15, updated_at = now()
+             platforms = $8, hobbies = $9, pets = $10, kids = $11, drinking = $12, theme = $13, lat = $14, lon = $15,
+             shelf = $16, updated_at = now()
          where user_id = $1",
     )
     .bind(me)
@@ -205,22 +204,14 @@ pub async fn save(
     .bind(text::line("theme", &edit.theme, 40)?)
     .bind(city.lat)
     .bind(city.lon)
+    .bind(Jsonb(shelf))
     .execute(&mut *tx)
     .await?;
-    sqlx::query("delete from shelf_items where user_id = $1")
+    // What search looks for words and games in.
+    sqlx::query("update profiles set words = profile_words($1), games = profile_games($1) where user_id = $1")
         .bind(me)
         .execute(&mut *tx)
         .await?;
-    sqlx::query(
-        "insert into shelf_items (user_id, kind, position, title)
-         select $1, * from unnest($2::text[], $3::smallint[], $4::text[])",
-    )
-    .bind(me)
-    .bind(kinds)
-    .bind(positions)
-    .bind(names)
-    .execute(&mut *tx)
-    .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -311,18 +302,122 @@ pub struct Search {
     from: u32,
 }
 
-#[derive(FromRow)]
-struct Match {
-    #[sqlx(flatten)]
-    profile: Profile,
-    total: i64,
-}
-
 #[derive(Serialize)]
 pub struct Found {
-    /// How many people match, not only the ones sent now.
+    /// How many people match, not only the ones sent now, counted up to `COUNT_UP_TO`.
     total: i64,
     people: Vec<Profile>,
+}
+
+/// Counting everyone who matches takes as long as finding them all. Past this the website shows "100+": counting to
+/// 1,000 was 40% of the database's work at 100,000 members.
+const COUNT_UP_TO: i64 = 101;
+
+/// Up to how many profiles holding a search's words are fetched and sorted by distance, rather than walking outward
+/// until enough turn up. Walking wins when they're common; fetching when they're rare or far away.
+const FEW_HOLD_WORDS: i64 = 2000;
+
+/// What a search asks for, ready to go into SQL.
+struct Asked<'a> {
+    me: Uuid,
+    /// Where the one searching lives, if their profile says.
+    here: Option<(f64, f64)>,
+    search: &'a Search,
+    games: Vec<String>,
+    /// The words as `like` patterns.
+    patterns: Vec<String>,
+}
+
+/// Who a search finds, with p as their profile, u their account and d.miles the distance. Only the filters in use go
+/// in: Postgres plans each search for exactly what it asks, where "skip this filter if empty" kept misleading its
+/// estimates into reading everyone.
+fn push_matches(sql: &mut QueryBuilder<Postgres>, asked: &Asked) {
+    let me = asked.me;
+    sql.push(
+        " from profiles p
+          join users u on u.id = p.user_id and u.email_verified_at is not null and u.suspended_at is null ",
+    );
+    match asked.here {
+        Some((lat, lon)) => {
+            sql.push("cross join lateral (select miles_between(")
+                .push_bind(lat)
+                .push(", ")
+                .push_bind(lon)
+                .push(", p.lat, p.lon) as miles) d ");
+        }
+        None => {
+            sql.push("cross join lateral (select null::float8 as miles) d ");
+        }
+    }
+    // A profile without a city or a goal isn't finished, so it isn't shown yet. Blocks hide people from each other
+    // both ways: looked up once, not for each person.
+    sql.push("where p.city <> '' and p.looking_for <> '{}' and p.user_id <> ")
+        .push_bind(me)
+        .push(" and p.user_id not in (select blocked from blocks where blocker = ")
+        .push_bind(me)
+        .push(" union all select blocker from blocks where blocked = ")
+        .push_bind(me)
+        .push(") ");
+    let search = asked.search;
+    if let Some(miles) = search.miles {
+        match asked.here {
+            Some((lat, lon)) => {
+                // From miles to the straight line through a sphere of radius 1, plus a little for the hair each
+                // member is moved by in `member_point`, so 0 miles still finds your own city. The index finds who
+                // is in a box that wide around you without looking at anyone else.
+                let reach = 2.0 * (f64::from(miles.max(0)) / (2.0 * 3959.0)).sin() + 1e-6;
+                sql.push("and d.miles <= ")
+                    .push_bind(miles)
+                    .push(" and p.place <@ cube_enlarge(place_point(")
+                    .push_bind(lat)
+                    .push(", ")
+                    .push_bind(lon)
+                    .push("), ")
+                    .push_bind(reach)
+                    .push(", 4) ");
+            }
+            // Without a city of your own nobody has a distance.
+            None => {
+                sql.push("and false ");
+            }
+        }
+    }
+    if !search.gender.is_empty() {
+        sql.push("and p.gender = any(")
+            .push_bind(search.gender.clone())
+            .push(") ");
+    }
+    if let Some(youngest) = search.youngest {
+        sql.push("and date_part('year', age(p.birthdate)) >= ")
+            .push_bind(youngest)
+            .push(" ");
+    }
+    if let Some(oldest) = search.oldest {
+        sql.push("and date_part('year', age(p.birthdate)) <= ")
+            .push_bind(oldest)
+            .push(" ");
+    }
+    if let Some(platform) = &search.platform {
+        sql.push("and ")
+            .push_bind(platform.clone())
+            .push(" = any(p.platforms) ");
+    }
+    if let Some(goal) = &search.goal {
+        sql.push("and ")
+            .push_bind(goal.clone())
+            .push(" = any(p.looking_for) ");
+    }
+    if !asked.games.is_empty() {
+        sql.push("and p.games @> array(select lower(g) from unnest(")
+            .push_bind(asked.games.clone())
+            .push("::text[]) g) ");
+    }
+    // One plain `like` a word: Postgres's trigram index can find the profiles holding it.
+    for pattern in &asked.patterns {
+        sql.push("and p.words like ")
+            .push_bind(pattern.clone())
+            .push(" ");
+    }
 }
 
 /// The nearest people first, then the newest members.
@@ -335,43 +430,85 @@ pub async fn search(
     app.limits
         .check(format!("search:{me}"), 120, Duration::from_secs(60))?;
     let q = search.q.replace('’', "'");
-    let words: Vec<&str> = q.split_whitespace().take(10).collect();
-    let games: Vec<&String> = search.game.iter().take(10).collect();
+    let words: Vec<String> = q.split_whitespace().take(10).map(String::from).collect();
+    let here: Option<(Option<f64>, Option<f64>)> =
+        sqlx::query_as("select lat, lon from profiles where user_id = $1")
+            .bind(me)
+            .fetch_optional(&app.db)
+            .await?;
+    // Each word as a pattern for `like`, lowercase and without accents like `profiles.words`.
+    let patterns: Vec<String> = if words.is_empty() {
+        vec![]
+    } else {
+        sqlx::query_scalar(
+            r"select '%' || replace(replace(replace(unaccent(lower(w)), '\', '\\'), '%', '\%'), '_', '\_') || '%'
+              from unnest($1::text[]) w",
+        )
+        .bind(&words)
+        .fetch_all(&app.db)
+        .await?
+    };
+    let asked = Asked {
+        me,
+        here: match here {
+            Some((Some(lat), Some(lon))) => Some((lat, lon)),
+            _ => None,
+        },
+        search: &search,
+        games: search.game.iter().take(10).cloned().collect(),
+        patterns,
+    };
 
-    // A profile without a city or a goal isn't finished, so it isn't shown yet.
-    let found: Vec<Match> = sqlx::query_as(profiles!(
-        "where p.user_id <> $1 and p.city <> '' and p.looking_for <> '{}'
-           and ($2::text[] = '{}' or p.gender = any($2))
-           and ($3::int is null or d.miles <= $3)
-           and a.age between coalesce($4, 18) and coalesce($5, 200)
-           and ($6::text is null or $6 = any(p.platforms))
-           and ($7::text is null or $7 = any(p.looking_for))
-           and not exists (
-               select from unnest($8::text[]) game where not exists (
-                   select from shelf_items
-                   where user_id = p.user_id and kind = 'games' and lower(title) = lower(game)))
-           and ($9::text[] = '{}' or not exists (
-               select from unnest($9) word where strpos(
-                   (select unaccent(lower(concat_ws(' ', p.name, p.city, array_to_string(p.hobbies, ' '), string_agg(title, ' '))))
-                    from shelf_items where user_id = p.user_id),
-                   unaccent(lower(word))) = 0))
-         order by d.miles nulls last, u.created_at desc, p.user_id
-         limit 24 offset $10"
-    ))
-    .bind(me)
-    .bind(search.gender)
-    .bind(search.miles)
-    .bind(search.youngest)
-    .bind(search.oldest)
-    .bind(search.platform)
-    .bind(search.goal)
-    .bind(games)
-    .bind(words)
-    .bind(i64::from(search.from))
-    .fetch_all(&app.db)
-    .await?;
-    Ok(Json(Found {
-        total: found.first().map_or(0, |f| f.total),
-        people: found.into_iter().map(|f| f.profile).collect(),
-    }))
+    // Postgres can find people by distance or by a word, and with words it sometimes guessed wrong. Walking outward
+    // from Boston for "chicago" read most of the country before reaching anyone. So: if few profiles hold the words,
+    // fetch those and sort them; if many do, walking outward soon finds a page of them.
+    let few_hold_words = if asked.patterns.is_empty() {
+        false
+    } else {
+        let mut probe = QueryBuilder::<Postgres>::new("select count(*) < ");
+        probe
+            .push(FEW_HOLD_WORDS + 1)
+            .push(" from (select 1 from profiles p where true ");
+        for pattern in &asked.patterns {
+            probe
+                .push("and p.words like ")
+                .push_bind(pattern.clone())
+                .push(" ");
+        }
+        probe.push(format!("limit {}) x", FEW_HOLD_WORDS + 1));
+        probe.build_query_scalar().fetch_one(&app.db).await?
+    };
+
+    let mut find = QueryBuilder::<Postgres>::new(concat!("select ", columns!()));
+    push_matches(&mut find, &asked);
+    match asked.here {
+        // Walks the index outward from here, and stops once it has a page. "+ 0" hides the index, so Postgres
+        // fetches the profiles holding the words instead.
+        Some((lat, lon)) => {
+            find.push("order by (p.place <-> place_point(")
+                .push_bind(lat)
+                .push(", ")
+                .push_bind(lon)
+                .push(if few_hold_words { ")) + 0" } else { "))" })
+                .push(", p.joined desc, p.user_id ");
+        }
+        // Without a city of your own there are no distances: the newest members first.
+        None => {
+            find.push("order by p.joined desc, p.user_id ");
+        }
+    }
+    find.push("limit 24 offset ")
+        .push_bind(i64::from(search.from));
+    let people: Vec<Profile> = find.build_query_as().fetch_all(&app.db).await?;
+
+    // A page that isn't full is the last one, so everyone has been counted.
+    let total: i64 = if people.len() < 24 {
+        i64::from(search.from) + people.len() as i64
+    } else {
+        let mut count = QueryBuilder::<Postgres>::new("select count(*) from (select 1 ");
+        push_matches(&mut count, &asked);
+        count.push(format!("limit {COUNT_UP_TO}) x"));
+        count.build_query_scalar().fetch_one(&app.db).await?
+    };
+    Ok(Json(Found { total, people }))
 }

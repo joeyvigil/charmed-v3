@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigationType, useSearchParams } from "react-rou
 import { ApiError, get, type Me, messageOf, type Profile, photoUrl } from "../api";
 import { GENDER_NAMES, GENDERS, GOALS, PLATFORMS, TITLES } from "../options";
 import { goalText, list, playText, themeOf } from "../profile";
-import { apiQuery, distanceText, filterCount, showOf, usualShow } from "../search";
+import { apiQuery, distanceText, filterCount, peopleCount, showOf, usualShow } from "../search";
 import { useMe, useSession } from "../session";
 
 export function People() {
@@ -88,7 +88,7 @@ export function People() {
         {note && <p className="hint" role="status">{note}</p>}
         {!me.city && <p className="hint">Nobody can see you yet. <Link to="/me/edit">Set up your profile</Link></p>}
         {error && <p className="problem" role="alert">{error}</p>}
-        <h2 aria-live="polite">{found && found.total > 0 && `${found.total.toLocaleString("en-US")} ${found.total === 1 ? "person" : "people"}`}</h2>
+        <h2 aria-live="polite">{found && found.total > 0 && peopleCount(found.total)}</h2>
         {found?.total === 0 && (active || value("q") ? (
           <div className="nobody">
             <h3>Nobody matches all of that yet</h3>

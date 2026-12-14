@@ -1,4 +1,11 @@
-use std::time::Duration;
+use std::{
+    collections::HashMap,
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
+};
 
 use argon2::{
     Argon2,
@@ -47,20 +54,68 @@ impl<T: DeserializeOwned> FromRequest<App> for Input<T> {
 /// The signed-in member. A handler that takes this can't be reached without logging in.
 pub struct Member(pub Uuid);
 
+/// Logins looked up recently, so most requests don't ask the database who they're from. There is one server, so
+/// forgetting here is enough: everything that ends sessions calls `forget`, after its change is saved.
+#[derive(Default)]
+pub struct Logins {
+    /// By the token's hash: the member, and when the database last said so.
+    known: Mutex<HashMap<Vec<u8>, (Uuid, Instant)>>,
+    /// Counts forgettings. A lookup that started before one doesn't remember what it found, since the session may
+    /// have ended in between.
+    forgotten: AtomicU64,
+}
+
+/// A login is asked about again after this. An expired session can last this much longer; ending one is immediate.
+const REMEMBER: Duration = Duration::from_secs(5 * 60);
+
+impl Logins {
+    fn get(&self, hash: &[u8]) -> Option<Uuid> {
+        let known = self.known.lock().unwrap();
+        known
+            .get(hash)
+            .filter(|(_, at)| at.elapsed() < REMEMBER)
+            .map(|(member, _)| *member)
+    }
+
+    fn remember(&self, hash: Vec<u8>, member: Uuid, since: u64) {
+        let mut known = self.known.lock().unwrap();
+        if self.forgotten.load(Ordering::SeqCst) != since {
+            return;
+        }
+        if known.len() > 100_000 {
+            known.retain(|_, (_, at)| at.elapsed() < REMEMBER);
+        }
+        known.insert(hash, (member, Instant::now()));
+    }
+
+    /// After a member's sessions end, or they're suspended or gone.
+    pub fn forget(&self, member: Uuid) {
+        let mut known = self.known.lock().unwrap();
+        self.forgotten.fetch_add(1, Ordering::SeqCst);
+        known.retain(|_, (m, _)| *m != member);
+    }
+}
+
 impl FromRequestParts<App> for Member {
     type Rejection = Error;
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self> {
         let jar = CookieJar::from_headers(&parts.headers);
         let token = session_token(&jar).ok_or(Error::LoggedOut)?;
-        sqlx::query_scalar(
+        let hash = hash_token(token);
+        if let Some(member) = app.logins.get(&hash) {
+            return Ok(Member(member));
+        }
+        let since = app.logins.forgotten.load(Ordering::SeqCst);
+        let member: Uuid = sqlx::query_scalar(
             "select s.user_id from sessions s join users u on u.id = s.user_id and u.suspended_at is null
              where s.token_hash = $1 and s.expires_at > now()",
         )
-        .bind(hash_token(token))
+        .bind(&hash)
         .fetch_optional(&app.db)
         .await?
-        .map(Member)
-        .ok_or(Error::LoggedOut)
+        .ok_or(Error::LoggedOut)?;
+        app.logins.remember(hash, member, since);
+        Ok(Member(member))
     }
 }
 
@@ -231,10 +286,14 @@ pub async fn login(
 
 pub async fn logout(State(app): State<App>, jar: CookieJar) -> Result<(CookieJar, StatusCode)> {
     if let Some(cookie) = jar.get(COOKIE) {
-        sqlx::query("delete from sessions where token_hash = $1")
-            .bind(hash_token(cookie.value()))
-            .execute(&app.db)
-            .await?;
+        let ended: Option<Uuid> =
+            sqlx::query_scalar("delete from sessions where token_hash = $1 returning user_id")
+                .bind(hash_token(cookie.value()))
+                .fetch_optional(&app.db)
+                .await?;
+        if let Some(member) = ended {
+            app.logins.forget(member);
+        }
     }
     Ok((end_session_cookie(jar), StatusCode::NO_CONTENT))
 }
@@ -376,4 +435,26 @@ pub fn new_token() -> Result<String> {
 
 pub fn hash_token(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
+}
+
+#[cfg(test)]
+mod login_tests {
+    use super::*;
+
+    #[test]
+    fn forgetting_wins_over_a_lookup_that_started_before() {
+        let logins = Logins::default();
+        let (sam, ana) = (Uuid::new_v4(), Uuid::new_v4());
+        logins.remember(vec![1], sam, 0);
+        logins.remember(vec![2], ana, 0);
+        assert_eq!(logins.get(&[1]), Some(sam));
+
+        let since = logins.forgotten.load(Ordering::SeqCst);
+        logins.forget(sam);
+        assert_eq!(logins.get(&[1]), None, "forgotten");
+        assert_eq!(logins.get(&[2]), Some(ana), "others stay");
+        // This lookup read the database before Sam's sessions ended.
+        logins.remember(vec![1], sam, since);
+        assert_eq!(logins.get(&[1]), None, "not brought back");
+    }
 }

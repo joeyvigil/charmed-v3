@@ -74,6 +74,12 @@ pub async fn connect(
         return Err(Error::NotFound);
     }
     let events = app.live.subscribe(me);
+    // The library sets aside 128 KB for each connection, sized for a few busy ones. Pages here only listen, and with
+    // the default 2,000 open pages took 270 MB. 4 KB is plenty for the pongs and the close they send.
+    let upgrade = upgrade
+        .read_buffer_size(4096)
+        .write_buffer_size(0)
+        .max_message_size(4096);
     Ok(upgrade.on_upgrade(move |socket| pass_on(socket, events)))
 }
 

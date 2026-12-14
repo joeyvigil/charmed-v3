@@ -46,8 +46,9 @@ export type Conversation = Standing & {
   age: number;
   theme: string;
   photo: string | null;
-  last: Message | null;
-  unread: number;
+  /** How the newest message starts: up to 200 characters. */
+  last: { mine: boolean; body: string; at: string } | null;
+  unread: boolean;
 };
 
 export type Thread = Standing & { messages: Message[]; more: boolean };

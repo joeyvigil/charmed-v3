@@ -8,6 +8,9 @@ services:
       POSTGRES_USER: charmed
       POSTGRES_PASSWORD: charmed
       POSTGRES_DB: charmed_dev
+    # The server has an SSD, where reading in index order is cheap; Postgres's default assumes a spinning disk and
+    # then avoids indexes, such as search's nearest-first one. With one CPU, parallel workers only add work.
+    command: ["postgres", "-c", "random_page_cost=1.1", "-c", "max_parallel_workers_per_gather=0"]
     ports:
       - "127.0.0.1:5433:5432"
     volumes:

@@ -263,8 +263,10 @@ try {
     await page.goto(`${SITE}/account`);
     const box = "::-p-aria(Email me when someone writes and I'm not on Charmed)";
     if (!(await page.$eval(box, (b) => b.checked))) throw new Error("message emails don't start on");
+    // Waits for the save itself: waiting for the network to go quiet sometimes never ended, with every response in.
+    const saved = page.waitForResponse((r) => r.url().endsWith("/api/me/message-emails") && r.ok());
     await page.locator(box).click();
-    await page.waitForNetworkIdle();
+    await saved;
     await page.reload();
     await see(email);
     if (await page.$eval(box, (b) => b.checked)) throw new Error("turning message emails off didn't last");

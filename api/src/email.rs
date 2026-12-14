@@ -60,6 +60,23 @@ impl Mailer {
         }
     }
 
+    fn limit(&self, kind: Kind) -> i32 {
+        match kind {
+            Kind::Account => self.daily_limit,
+            Kind::Alert => self.daily_limit * 7 / 10,
+        }
+    }
+
+    /// Whether today's allowance has room for this kind of email, so work towards one can be skipped when it hasn't.
+    pub async fn has_room(&self, kind: Kind) -> anyhow::Result<bool> {
+        let sent: Option<i32> = sqlx::query_scalar(
+            "select sent from mail_days where day = (now() at time zone 'utc')::date",
+        )
+        .fetch_optional(&self.db)
+        .await?;
+        Ok(sent.unwrap_or(0) < self.limit(kind))
+    }
+
     /// Hands the email over for sending, retrying in the background if Resend doesn't answer. False when today's
     /// allowance for this kind of email is used up, so it wasn't sent.
     pub async fn send(&self, mail: Mail, kind: Kind) -> anyhow::Result<bool> {
@@ -68,10 +85,7 @@ impl Mailer {
         if self.resend.is_some() && reserved(&mail.to) {
             return Ok(self.print(mail));
         }
-        let limit = match kind {
-            Kind::Account => self.daily_limit,
-            Kind::Alert => self.daily_limit * 7 / 10,
-        };
+        let limit = self.limit(kind);
         // Counted in the database, so a restart doesn't start the day over. The free Resend plan stops at 100 a day.
         let counted = sqlx::query(
             "insert into mail_days as d (day, sent) values ((now() at time zone 'utc')::date, 1)

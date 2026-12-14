@@ -46,3 +46,9 @@ export function distanceText(miles: number | null) {
   const step = miles < 100 ? 5 : 10;
   return `${(Math.round(miles / step) * step).toLocaleString("en-US")} miles`;
 }
+
+/** How many people a search found. The API counts only up to 101: counting everyone takes as long as finding them all. */
+export function peopleCount(total: number) {
+  if (total > 100) return "100+ people";
+  return `${total.toLocaleString("en-US")} ${total === 1 ? "person" : "people"}`;
+}

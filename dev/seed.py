@@ -6,6 +6,7 @@
 
 Nobody can log in as them: they have no password. Never run this on the real site.
 """
+import json
 import pathlib, shutil, subprocess, sys, uuid
 
 P = [
@@ -32,14 +33,15 @@ for (key, name, age, gender, city, goals, platforms, theme, bio, pets, kids, dri
     sql.append(f"insert into users (email, password_hash, email_verified_at) values ({mail}, 'none', now());")
     sql.append("insert into profiles (user_id, name, birthdate, gender, city, lat, lon, looking_for, platforms, theme, bio, pets, kids, drinking, hobbies) "
                f"select id, {q(name)}, current_date - interval '{age} years 100 days', {q(gender)}, {q(city)}, {', '.join(places[city])}, {arr(goals)}, {arr(platforms)}, {q(theme)}, {q(bio)}, {q(pets)}, {q(kids)}, {q(drinking)}, {arr(hobbies)} from users where email = {mail};")
-    for kind, titles in zip(["games", "movies", "shows", "books"], shelf):
-        for i, t in enumerate(titles, 1):
-            sql.append(f"insert into shelf_items select id, '{kind}', {i}, {q(t)} from users where email = {mail};")
+    shelf_json = json.dumps(dict(zip(["games", "movies", "shows", "books"], shelf)))
+    sql.append(f"update profiles set shelf = {q(shelf_json)} where user_id = (select id from users where email = {mail});")
     for i, f in enumerate([f"{key}.jpg"] + sorted(x.name for x in (ROOT / "dev/photos").glob(f"{key}-*.jpg")), 1):
         photo = uuid.uuid4()
         for size in ("", "-small"):
             copies.append((ROOT / "dev/photos" / f, ROOT / "data/photos" / f"{photo}{size}.jpg"))
         sql.append(f"insert into photos (id, user_id, position) select '{photo}', id, {i} from users where email = {mail};")
+# What search looks for words and games in, as the API keeps them when a profile is saved.
+sql.append("update profiles set words = profile_words(user_id), games = profile_games(user_id);")
 sql.append("commit;")
 run = subprocess.run(["docker", "compose", "exec", "-T", "db", "psql", "-q", "-v", "ON_ERROR_STOP=1", "-U", "charmed", "charmed_dev"],
                      input="\n".join(sql), text=True, cwd=ROOT)

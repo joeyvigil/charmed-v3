@@ -41,6 +41,7 @@ pub struct Inner {
     pub mailer: Mailer,
     limits: limit::Limits,
     live: live::Hub,
+    logins: auth::Logins,
     /// Hashing a password takes about 19 MB. Two at a time keeps a burst of logins from filling a small server.
     hashing: tokio::sync::Semaphore,
     /// A large photo can take over 100 MB while it is being resized, so they go one at a time.
@@ -75,6 +76,7 @@ impl App {
             config,
             limits: limit::Limits::default(),
             live: live::Hub::default(),
+            logins: auth::Logins::default(),
             hashing: tokio::sync::Semaphore::new(2),
             resizing: tokio::sync::Semaphore::new(1),
         }))

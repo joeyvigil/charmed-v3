@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Me } from "./api";
-import { apiQuery, distanceText, filterCount } from "./search";
+import { apiQuery, distanceText, filterCount, peopleCount } from "./search";
 
 const me = { city: "Richardson, TX", interested_in: ["Woman", "Nonbinary"] } as Me;
 const query = (address: string, who = me) => apiQuery(new URLSearchParams(address), who);
@@ -34,4 +34,10 @@ test("rounds distances", () => {
   expect([null, 0, 9, 12, 93, 98, 187, 1687].map(distanceText)).toEqual([
     "", "under 10 miles", "under 10 miles", "10 miles", "95 miles", "100 miles", "190 miles", "1,690 miles",
   ]);
+});
+
+test("says how many people were found, up to 100", () => {
+  expect(peopleCount(1)).toBe("1 person");
+  expect(peopleCount(100)).toBe("100 people");
+  expect(peopleCount(101)).toBe("100+ people");
 });

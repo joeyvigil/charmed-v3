@@ -1,0 +1,17 @@
+[package]
+name = "charmed-load"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Not part of the site: a load generator for the copy in bench/compose.yml. See bench/README.md.
+[dependencies]
+fastrand = "2"
+futures-util = "0.3"
+hdrhistogram = { version = "7", default-features = false }
+reqwest = { version = "0.13", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs"] }
+tokio-tungstenite = "0.30"
+
+[profile.release]
+debug = false

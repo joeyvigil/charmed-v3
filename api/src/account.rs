@@ -110,6 +110,7 @@ pub async fn reset(
         sqlx::query(sql).bind(id).execute(&mut *tx).await?;
     }
     tx.commit().await?;
+    app.logins.forget(id);
     Ok((start_session(&app, jar, id).await?, StatusCode::NO_CONTENT))
 }
 
@@ -159,6 +160,8 @@ pub async fn change_password(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    // Their other sessions ended. This one is looked up again, and still works.
+    app.logins.forget(me);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -186,6 +189,7 @@ pub async fn delete(
         .bind(me)
         .execute(&app.db)
         .await?;
+    app.logins.forget(me);
     tracing::info!("an account was deleted");
     // Their photo files go now, not at the next cleanup.
     crate::photos::empty_trash(&app).await?;

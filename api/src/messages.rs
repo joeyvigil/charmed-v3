@@ -35,6 +35,15 @@ pub struct Message {
     at: DateTime<Utc>,
 }
 
+/// How the newest message in a conversation starts, for the list of conversations.
+#[derive(Serialize, Deserialize)]
+pub struct Preview {
+    mine: bool,
+    /// Up to 200 characters.
+    body: String,
+    at: DateTime<Utc>,
+}
+
 #[derive(Serialize, FromRow)]
 pub struct Person {
     id: Uuid,
@@ -52,8 +61,9 @@ pub struct Conversation {
     #[sqlx(flatten)]
     #[serde(flatten)]
     state: Standing,
-    last: Option<sqlx::types::Json<Message>>,
-    unread: i64,
+    last: Option<sqlx::types::Json<Preview>>,
+    /// The newest message is past what you've seen. Sending marks your own as seen, so it's theirs.
+    unread: bool,
 }
 
 /// Where a conversation stands for the member asking.
@@ -96,10 +106,9 @@ pub async fn conversations(
         "select o.id, p.name, date_part('year', age(p.birthdate))::int as age, p.theme,
                 (select id from photos where user_id = o.id order by position, id limit 1) as photo,
                 {STATE},
-                (select jsonb_build_object('id', m.id, 'mine', m.sender = $1, 'body', m.body, 'photo', m.photo,
-                                           'at', m.created_at)
-                 from messages m where m.conversation = c.id order by m.id desc limit 1) as last,
-                (select count(*) from messages m where m.conversation = c.id and m.id > o.seen and m.sender <> $1) as unread
+                case when c.last_id > 0 then jsonb_build_object('mine', c.last_sender = $1, 'body', c.last_preview,
+                                                                'at', c.last_at) end as last,
+                c.last_id > o.seen as unread
          {}",
         visible!("order by c.last_at desc limit 200")
     );
@@ -115,9 +124,7 @@ pub async fn conversations(
 pub async fn unread(State(app): State<App>, Member(me): Member) -> Result<Json<i64>> {
     let count: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
         "select count(*) {}",
-        visible!(
-            "and exists (select from messages m where m.conversation = c.id and m.id > o.seen and m.sender <> $1)"
-        )
+        visible!("and c.last_id > o.seen")
     )))
     .bind(me)
     .fetch_one(&app.db)
@@ -173,9 +180,10 @@ pub async fn thread(
     messages.reverse();
     if let (None, Some(newest)) = (older.before, messages.last()) {
         sqlx::query(
+            // Only when there's something new: an update writes to the disk even when nothing changes.
             "update conversations set a_read = case when a = $2 then greatest(a_read, $3) else a_read end,
                                       b_read = case when b = $2 then greatest(b_read, $3) else b_read end
-             where id = $1",
+             where id = $1 and case when a = $2 then a_read else b_read end < $3",
         )
         .bind(id)
         .bind(me)
@@ -274,7 +282,8 @@ pub async fn send(
 
     let found: Option<(Uuid, Uuid, bool, bool, i64)> = sqlx::query_as(
         "select id, started_by, replied_at is not null, declined_at is not null,
-                (select count(*) from messages where conversation = c.id and sender = $1)
+                -- Only needed before a reply, when there are at most 3.
+                case when replied_at is null then (select count(*) from messages where conversation = c.id and sender = $1) else 0 end
          from conversations c where a = least($1, $2) and b = greatest($1, $2)",
     )
     .bind(me)
@@ -332,13 +341,14 @@ pub async fn send(
     .fetch_one(&mut *tx)
     .await?;
     sqlx::query(
-        "update conversations set last_at = now(),
+        "update conversations set last_at = now(), last_id = $3, last_sender = $2, last_preview = left($4, 200),
              a_read = case when a = $2 then $3 else a_read end, b_read = case when b = $2 then $3 else b_read end
          where id = $1",
     )
     .bind(id)
     .bind(me)
     .bind(message.id)
+    .bind(&message.body)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

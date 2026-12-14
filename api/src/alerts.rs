@@ -28,9 +28,14 @@ impl App {
     }
 
     async fn message_alerts(&self) -> anyhow::Result<()> {
+        // Finding who to email is the work here. Once today's alerts are used up, it would find the same people
+        // every minute until midnight.
+        if !self.mailer.has_room(Kind::Alert).await? {
+            return Ok(());
+        }
         let waiting: Vec<Waiting> = sqlx::query_as(
             "select c.id as conversation, s.member, u.email, p.name, op.name as from_name,
-                    (select max(id) from messages where conversation = c.id) as newest
+                    c.last_id as newest
              from conversations c
              cross join lateral (values (c.a, c.b, c.a_read, c.a_alerted), (c.b, c.a, c.b_read, c.b_alerted))
                  s(member, other, seen, alerted)
@@ -44,9 +49,10 @@ impl App {
                and (u.messages_alerted_at is null or u.messages_alerted_at < now() - interval '1 hour')
                and (c.declined_at is null or c.started_by = s.member)
                and not exists (select from blocks where (blocker, blocked) in ((s.member, s.other), (s.other, s.member)))
-               and exists (select from messages m where m.conversation = c.id and m.sender = s.other and m.id > s.seen)
-               and not exists (select from messages m where m.conversation = c.id and m.sender = s.other and m.id > s.seen
-                               and m.created_at > now() - make_interval(mins => $1))
+               -- Something unread, which is theirs since sending marks your own as seen, and the newest of it is
+               -- old enough. last_at is when the newest message came.
+               and c.last_id > s.seen
+               and c.last_at <= now() - make_interval(mins => $1)
              order by c.last_at desc",
         )
         .bind(QUIET_MINUTES)

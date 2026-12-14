@@ -50,9 +50,12 @@ cd web && npm run walk       # uses the running site in a real browser, like a n
 
 Each API test makes its own empty database, so your development data is safe.
 
+The load test runs a copy of the site with 100,000 made-up members, on one CPU like the server: see `bench/README.md`.
+
 ## Good to know
 
-- Emails are only printed to the log so far. The API refuses to start with an `https://` address until real sending is built.
+- With an `https://` address (on the server) the API refuses to start without a Resend key, so emails can't silently go
+  nowhere.
 - Only the age leaves the API, never the birthdate. Profiles need a login.
 - Passwords are hashed with Argon2. Login and email tokens are stored only as hashes.
 - Photos are resized and stripped of hidden data such as location. They're kept in `data/photos` for now. Anyone who has a

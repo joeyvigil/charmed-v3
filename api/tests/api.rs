@@ -446,8 +446,7 @@ async fn viewing_people(db: PgPool) {
 
     sqlx::raw_sql(
         "update profiles set city = 'Austin, TX', looking_for = '{Dating}' where name = 'ana';
-         insert into shelf_items select user_id, 'games', 2, 'Hades' from profiles where name = 'ana';
-         insert into shelf_items select user_id, 'games', 1, 'Catan' from profiles where name = 'ana';",
+         update profiles set shelf = jsonb_build_object('games', jsonb_build_array('Catan', 'Hades')) where name = 'ana';",
     )
     .execute(&site.db)
     .await
@@ -490,7 +489,7 @@ async fn viewing_people(db: PgPool) {
 async fn deleting_a_user_deletes_everything_about_them(db: PgPool) {
     let site = Site::new(db);
     site.member("sam").await;
-    sqlx::query("insert into shelf_items select user_id, 'books', 1, 'Dune' from profiles")
+    sqlx::query("insert into photos (id, user_id, position) select gen_random_uuid(), user_id, 1 from profiles")
         .execute(&site.db)
         .await
         .unwrap();
@@ -499,7 +498,7 @@ async fn deleting_a_user_deletes_everything_about_them(db: PgPool) {
         .await
         .unwrap();
     let left: i64 = sqlx::query_scalar(
-        "select (select count(*) from profiles) + (select count(*) from sessions) + (select count(*) from shelf_items)",
+        "select (select count(*) from profiles) + (select count(*) from sessions) + (select count(*) from photos)",
     )
     .fetch_one(&site.db)
     .await
@@ -840,6 +839,7 @@ async fn searching(db: PgPool) {
         ("gender=Woman", vec!["Far"]),
         ("gender=Woman&gender=Man", vec!["Near", "Far"]),
         ("miles=25", vec!["Near"]),
+        ("miles=0", vec![]),
         ("miles=500", vec!["Near", "Mid"]),
         ("youngest=23&oldest=45", vec!["Near", "Mid"]),
         ("oldest=22", vec!["Far"]),
@@ -848,6 +848,7 @@ async fn searching(db: PgPool) {
         ("goal=Friends", vec!["Mid", "Far"]),
         ("game=Hades", vec!["Near", "Far"]),
         ("game=Hades&game=Catan", vec!["Near"]),
+        ("game=Hades&game=HADES", vec!["Near", "Far"]),
         ("q=near", vec!["Near"]),
         ("q=seattle", vec!["Far"]),
         ("q=pokemon", vec!["Far"]),
@@ -875,6 +876,60 @@ async fn searching(db: PgPool) {
     assert_eq!(
         site.get("/places?q=richardso", &sam).await.body[0],
         "Richardson, TX"
+    );
+
+    // In the same place, the newest member comes first.
+    let twin = add(&site, "Twin", "Plano, TX", json!({})).await;
+    assert_eq!(
+        site.get("/people?miles=0", &twin).await.body["people"][0]["name"],
+        "Near",
+        "0 miles is your own city"
+    );
+    let names = |body: &Value| -> Vec<String> {
+        body["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().into())
+            .collect()
+    };
+    assert_eq!(
+        names(&site.get("/people", &sam).await.body),
+        ["Twin", "Near", "Mid", "Far"]
+    );
+    sqlx::query("update profiles set joined = now() - interval '2 years' where name = 'Twin'")
+        .execute(&site.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        names(&site.get("/people", &sam).await.body),
+        ["Near", "Twin", "Mid", "Far"],
+        "Twin joined long before Near"
+    );
+
+    // Counting stops past 100: the website shows "100+".
+    sqlx::raw_sql(
+        "insert into users (email, password_hash, email_verified_at)
+             select 'many' || n || '@example.com', 'none', now() from generate_series(1, 150) n;
+         insert into profiles (user_id, name, birthdate, city, lat, lon, looking_for)
+             select id, 'Many', '1990-01-01', 'Boston, MA', 42.338, -71.018, '{Friends}'
+             from users where email like 'many%@example.com';",
+    )
+    .execute(&site.db)
+    .await
+    .unwrap();
+    let crowd = site.get("/people", &sam).await.body;
+    assert_eq!(
+        (
+            crowd["total"].as_i64(),
+            crowd["people"].as_array().unwrap().len()
+        ),
+        (Some(101), 24)
+    );
+    assert_eq!(
+        names(&crowd)[..4],
+        ["Near", "Twin", "Mid", "Many"],
+        "Boston is nearer than Seattle"
     );
 }
 
@@ -947,12 +1002,12 @@ async fn a_first_message_is_a_request_until_answered(db: PgPool) {
             &mine["request"],
             &mine["unread"]
         ),
-        (&json!("Ana"), &json!(true), &json!(false), &json!(0))
+        (&json!("Ana"), &json!(true), &json!(false), &json!(false))
     );
     let theirs = &site.get("/messages", &ana).await.body[0];
     assert_eq!(
         (&theirs["id"], &theirs["request"], &theirs["unread"]),
-        (&json!(sam_id), &json!(true), &json!(3))
+        (&json!(sam_id), &json!(true), &json!(true))
     );
     assert_eq!(theirs["last"]["body"], "I have a group\n\non Fridays");
     assert_eq!(site.get("/messages/unread", &ana).await.body, 1);
@@ -1010,6 +1065,16 @@ async fn a_first_message_is_a_request_until_answered(db: PgPool) {
         )
         .await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+
+    // The list shows how a long message starts, and the conversation shows all of it.
+    let long = format!("Fridays {}", "é".repeat(300));
+    say(&site, &ana, &sam_id, &long).await;
+    let last = &site.get("/messages", &sam).await.body[0]["last"];
+    assert_eq!(last["body"].as_str().unwrap().chars().count(), 200);
+    assert!(long.starts_with(last["body"].as_str().unwrap()));
+    assert_eq!(last["mine"], false);
+    let thread = site.get(&format!("/messages/{ana_id}"), &sam).await.body;
+    assert_eq!(bodies(&thread).last().unwrap().0, long);
 }
 
 #[sqlx::test]
@@ -1852,6 +1917,7 @@ async fn appearance_is_saved_on_the_account(db: PgPool) {
 async fn wait_minutes(site: &Site, minutes: i32) {
     for sql in [
         "update messages set created_at = created_at - make_interval(mins => $1)",
+        "update conversations set last_at = last_at - make_interval(mins => $1)",
         "update reports set created_at = created_at - make_interval(mins => $1)",
         "update users set messages_alerted_at = messages_alerted_at - make_interval(mins => $1),
                           reports_alerted_at = reports_alerted_at - make_interval(mins => $1)",
