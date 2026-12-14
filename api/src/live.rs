@@ -42,6 +42,15 @@ impl Hub {
             .subscribe()
     }
 
+    /// Whether they have Charmed open anywhere right now.
+    pub fn is_open(&self, member: Uuid) -> bool {
+        self.0
+            .lock()
+            .unwrap()
+            .get(&member)
+            .is_some_and(|sender| sender.receiver_count() > 0)
+    }
+
     /// Only reaches pages that are open right now. The rest load what they missed when they open.
     pub fn tell<T: Serialize>(&self, member: Uuid, event: &Event<T>) {
         if let Some(sender) = self.0.lock().unwrap().get(&member) {
@@ -91,5 +100,21 @@ async fn pass_on(mut socket: WebSocket, mut events: broadcast::Receiver<String>)
         if sent.is_err() {
             break;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_who_has_charmed_open() {
+        let hub = Hub::default();
+        let member = Uuid::new_v4();
+        assert!(!hub.is_open(member));
+        let page = hub.subscribe(member);
+        assert!(hub.is_open(member));
+        drop(page);
+        assert!(!hub.is_open(member), "closed");
     }
 }

@@ -37,7 +37,11 @@ const see = (text, p = page) => p.waitForFunction((t) => document.body.innerText
 async function fill(label, value, p = page) {
   await p.locator(`::-p-aria(${label})`).fill(value);
 }
-const link = (kind) => docker("logs", "--tail", "60", "app").match(new RegExp(`http\\S+/${kind}#\\w+`, "g")).at(-1);
+function link(kind) {
+  const links = docker("logs", "--tail", "60", "app").match(new RegExp(`http\\S+/${kind}#\\w+`, "g"));
+  if (!links) throw new Error("no email in the app's log: the walkthrough needs RESEND_API_KEY unset in .env");
+  return links.at(-1);
+}
 const confirmLink = () => link("verify");
 async function look(name) {
   for (const [size, width, height] of [["wide", 1280, 800], ["phone", 390, 844]]) {
@@ -254,6 +258,16 @@ try {
       await page.waitForSelector("main h1, main h2");
       await look(name);
     }
+  });
+  await step("turn off message emails", async () => {
+    await page.goto(`${SITE}/account`);
+    const box = "::-p-aria(Email me when someone writes and I'm not on Charmed)";
+    if (!(await page.$eval(box, (b) => b.checked))) throw new Error("message emails don't start on");
+    await page.locator(box).click();
+    await page.waitForNetworkIdle();
+    await page.reload();
+    await see(email);
+    if (await page.$eval(box, (b) => b.checked)) throw new Error("turning message emails off didn't last");
   });
   await step("log out and back in", async () => {
     await button("Profile").click();

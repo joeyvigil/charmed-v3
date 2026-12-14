@@ -44,6 +44,17 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    let alerter = app.clone();
+    tokio::spawn(async move {
+        let mut timer = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            timer.tick().await;
+            if let Err(e) = alerter.send_alerts().await {
+                error!("sending alerts failed: {e:#}");
+            }
+        }
+    });
+
     axum::serve(
         listener,
         router(app).into_make_service_with_connect_info::<SocketAddr>(),

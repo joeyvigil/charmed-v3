@@ -225,6 +225,8 @@ textarea { height: auto; padding-block: 12px; line-height: 1.5; resize: vertical
 .account section { display: flex; flex-direction: column; gap: 10px; }
 .account form, .narrow { display: flex; flex-direction: column; gap: 14px; max-width: 420px; }
 .narrow { width: 100%; }
+.check { flex-direction: row; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.check input { flex: none; width: 24px; height: 24px; accent-color: var(--ink); }
 .looks { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .looks label { position: relative; gap: 6px; padding: 12px; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
 .looks label:has(:checked) { box-shadow: inset 0 0 0 3px var(--ink); }

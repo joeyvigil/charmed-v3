@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     App,
-    email::Mail,
+    email::{Kind, Mail},
     error::{Error, Result},
     limit::ClientIp,
     text,
@@ -108,13 +108,14 @@ pub async fn signup(
     let Some(id) = id else {
         app.mailer.send(Mail {
             to: email,
-            subject: "You already have a Charmed account",
+            subject: "You already have a Charmed account".into(),
             body: format!(
                 "Someone tried to create a Charmed account with this address, but you already have one.\n\n\
                  Log in here: {}/login\n\nIf this wasn't you, you can ignore this email.",
                 app.config.public_url
             ),
-        });
+        }, Kind::Account)
+        .await?;
         return Ok(StatusCode::ACCEPTED);
     };
     sqlx::query(
@@ -128,7 +129,7 @@ pub async fn signup(
     .await?;
     let token = new_email_token(&mut tx, id).await?;
     tx.commit().await?;
-    send_link(&app, email, &token);
+    send_link(&app, email, &token).await?;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -267,7 +268,7 @@ async fn renew_link(app: &App, user: Uuid, email: String) -> Result<()> {
     let mut tx = app.db.begin().await?;
     let token = new_email_token(&mut tx, user).await?;
     tx.commit().await?;
-    send_link(app, email, &token);
+    send_link(app, email, &token).await?;
     Ok(())
 }
 
@@ -288,17 +289,19 @@ async fn new_email_token(tx: &mut sqlx::PgTransaction<'_>, user: Uuid) -> Result
     Ok(token)
 }
 
-fn send_link(app: &App, to: String, token: &str) {
+async fn send_link(app: &App, to: String, token: &str) -> Result<()> {
     // After the #, the token stays in the browser and out of server logs.
     let link = format!("{}/verify#{token}", app.config.public_url);
     app.mailer.send(Mail {
         to,
-        subject: "Confirm your email for Charmed",
+        subject: "Confirm your email for Charmed".into(),
         body: format!(
             "Welcome to Charmed! Open this link to confirm your email and set up your profile:\n\n{link}\n\n\
              It works for 24 hours. If you didn't sign up, ignore this email and don't open the link."
         ),
-    });
+    }, Kind::Account)
+    .await?;
+    Ok(())
 }
 
 pub fn clean_email(email: &str) -> Result<String> {

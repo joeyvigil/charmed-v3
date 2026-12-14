@@ -11,11 +11,13 @@ profile, and say hi. This is the third version, rebuilt to run on one small serv
 
 **Working now:** sign up, confirm your email, log in, set up your profile with photos, search for people with filters and distance,
 message each other (first messages go to Requests), report and block.
-Admins review reports at `/admin`. Forgot password, change password and delete account work (emails are printed to
-the log for now).
+Admins review reports at `/admin`. Forgot password, change password and delete account work.
+Email goes through Resend when `RESEND_API_KEY` is set (in `.env`, which git ignores); without it, emails are printed
+to the app's log. Members get an email when someone writes while they're away (they can turn it off), admins when
+there are new reports. Made-up addresses (example.com, .invalid, .test) are always only printed.
 Appearance (Charmed, Dark or Match my device) is on the Account page and saved on the account.
 Draft terms, privacy and safety pages are at `/terms`, `/privacy` and `/safety`; their blanks are in `web/src/site.ts`.
-**Next:** real email, then the server.
+**Next:** the server.
 
 ## Run it
 

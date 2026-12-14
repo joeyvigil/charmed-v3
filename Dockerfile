@@ -15,6 +15,8 @@ COPY api/src ./src
 RUN touch src/main.rs src/lib.rs && cargo build --release --locked
 
 FROM debian:trixie-slim
+# Certificates, for sending email over HTTPS.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=api /api/target/release/charmed /usr/local/bin/charmed
 COPY --from=web /web/dist /srv/web
 ENV LISTEN=0.0.0.0:8100 WEB_DIR=/srv/web PHOTO_DIR=/data/photos

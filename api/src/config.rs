@@ -1,4 +1,4 @@
-use std::{env, path::PathBuf};
+use std::{env, path::PathBuf, time::Duration};
 
 pub struct Config {
     pub database_url: String,
@@ -10,6 +10,15 @@ pub struct Config {
     pub photo_dir: PathBuf,
     /// Set only behind our own proxy: it makes us believe the X-Forwarded-For header.
     pub trust_proxy: bool,
+    /// Without one, emails are only printed to the log. Never printed or logged itself.
+    pub resend_api_key: Option<String>,
+    pub resend_url: String,
+    /// Who emails come from. The domain must be verified in Resend.
+    pub mail_from: String,
+    /// Emails a day before Charmed stops sending. The free Resend plan allows 100.
+    pub mail_daily_limit: i32,
+    /// The first wait before retrying an email Resend didn't take. Later waits are 6 and 24 times longer.
+    pub mail_retry: Duration,
 }
 
 impl Config {
@@ -28,11 +37,18 @@ impl Config {
             web_dir: var("WEB_DIR", "../web/dist").into(),
             photo_dir: var("PHOTO_DIR", "../data/photos").into(),
             trust_proxy: var("TRUST_PROXY", "false") == "true",
+            resend_api_key: env::var("RESEND_API_KEY")
+                .ok()
+                .filter(|key| !key.is_empty()),
+            resend_url: var("RESEND_URL", "https://api.resend.com/emails"),
+            mail_from: var("MAIL_FROM", "Charmed <support@charmed.lol>"),
+            mail_daily_limit: var("MAIL_DAILY_LIMIT", "100").parse()?,
+            mail_retry: Duration::from_secs(5),
         };
-        // For now emails are only written to the log, and they contain login links.
+        // Without Resend, emails are only written to the log, and they contain login links.
         anyhow::ensure!(
-            !config.secure(),
-            "real email sending isn't built yet, so this can't run on a public https address"
+            !config.secure() || config.resend_api_key.is_some(),
+            "set RESEND_API_KEY: on a public https address emails must really be sent"
         );
         Ok(config)
     }

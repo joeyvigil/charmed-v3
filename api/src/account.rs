@@ -8,7 +8,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::{
-    App,
+    App, Kind,
     auth::{
         Input, Member, check_new_password, clean_email, end_session_cookie, hash_password,
         hash_token, new_token, password_matches, session_token, start_session,
@@ -59,13 +59,14 @@ pub async fn forgot(
     tx.commit().await?;
     app.mailer.send(Mail {
         to: email,
-        subject: "Reset your Charmed password",
+        subject: "Reset your Charmed password".into(),
         body: format!(
             "Open this link to choose a new password:\n\n{}/reset#{token}\n\n\
              It works once, for one hour. If you didn't ask for this, ignore this email: your password stays the same.",
             app.config.public_url
         ),
-    });
+    }, Kind::Account)
+    .await?;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -211,6 +212,25 @@ pub async fn appearance(
     sqlx::query("update users set appearance = $2 where id = $1")
         .bind(me)
         .bind(form.appearance)
+        .execute(&app.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct MessageEmails {
+    on: bool,
+}
+
+/// "Email me when someone writes and I'm away."
+pub async fn message_emails(
+    State(app): State<App>,
+    Member(me): Member,
+    Input(form): Input<MessageEmails>,
+) -> Result<StatusCode> {
+    sqlx::query("update users set message_emails = $2 where id = $1")
+        .bind(me)
+        .bind(form.on)
         .execute(&app.db)
         .await?;
     Ok(StatusCode::NO_CONTENT)

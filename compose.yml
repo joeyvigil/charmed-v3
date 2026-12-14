@@ -24,6 +24,9 @@ services:
     environment:
       DATABASE_URL: postgres://charmed:charmed@db:5432/charmed_dev
       PUBLIC_URL: http://localhost:8100
+      # Empty: emails are printed to the log. To really send them, put RESEND_API_KEY=... in .env (git ignores it).
+      # Made-up addresses, like the walkthrough's and the sample people's, are always only printed.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
     # Photos go in data/photos, also when you run the API with cargo. If your user id isn't 1000, set it here.
     user: "1000:1000"
     volumes:

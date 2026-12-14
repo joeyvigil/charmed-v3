@@ -17,6 +17,7 @@ export function Account() {
         <p className="small">Only you see this.</p>
       </section>
       <Appearance />
+      <Emails />
       <ChangePassword />
       <section>
         <h2>Log out</h2>
@@ -81,6 +82,38 @@ function Appearance() {
           </label>
         ))}
       </div>
+      {problem && <p className="problem" role="alert">{problem}</p>}
+    </section>
+  );
+}
+
+function Emails() {
+  const me = useMe();
+  const { refresh } = useSession();
+  const [on, setOn] = useState(me.message_emails);
+  const [problem, setProblem] = useState("");
+  async function change(next: boolean) {
+    setOn(next);
+    setProblem("");
+    try {
+      await put("/me/message-emails", { on: next });
+      await refresh();
+    } catch (err) {
+      setOn(!next);
+      setProblem(messageOf(err));
+    }
+  }
+  return (
+    <section>
+      <h2>Emails</h2>
+      <label className="check">
+        <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} />
+        Email me when someone writes and I'm not on Charmed
+      </label>
+      <p className="small">
+        At most one an hour, and one per conversation until you've read it. They say who wrote, never what. Emails
+        about your account, like password resets, always come.
+      </p>
       {problem && <p className="problem" role="alert">{problem}</p>}
     </section>
   );

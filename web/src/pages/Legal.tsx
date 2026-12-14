@@ -179,7 +179,8 @@ export function Privacy() {
       <h2>How we use it</h2>
       <p>
         To run Charmed: show your profile, search, deliver messages, send you account emails (such as confirming your
-        address or resetting your password), and keep people safe with limits, reports and a filter for slurs. We
+        address or resetting your password), email you when someone writes while you're away (you can turn that off on
+        the <Link to="/account">Account</Link> page; those emails say who wrote, never what), and keep people safe with limits, reports and a filter for slurs. We
         don't use your information for advertising, we don't sell it, and we don't share it for others' marketing.
       </p>
 
@@ -188,7 +189,7 @@ export function Privacy() {
       <ul>
         <li><b>Vultr</b> hosts the site and its database.</li>
         <li><b>Cloudflare</b> stores photos.</li>
-        <li><b>Resend</b> delivers our emails.</li>
+        <li><b>Resend</b> delivers our emails, so it sees your email address and what we send you.</li>
       </ul>
       <p>
         We also share information when the law requires it, or when we believe it's needed to protect someone from

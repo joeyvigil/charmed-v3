@@ -1,5 +1,6 @@
 mod account;
 mod admin;
+mod alerts;
 mod auth;
 mod config;
 mod email;
@@ -29,7 +30,7 @@ use tower_http::{
 };
 
 pub use config::Config;
-pub use email::{Mail, Mailer};
+pub use email::{Kind, Mail, Mailer};
 
 #[derive(Clone)]
 pub struct App(Arc<Inner>);
@@ -69,9 +70,9 @@ impl App {
 
     pub fn new(db: PgPool, config: Config) -> Self {
         App(Arc::new(Inner {
+            mailer: Mailer::new(db.clone(), &config),
             db,
             config,
-            mailer: Mailer::default(),
             limits: limit::Limits::default(),
             live: live::Hub::default(),
             hashing: tokio::sync::Semaphore::new(2),
@@ -92,6 +93,7 @@ pub fn router(app: App) -> Router {
         .route("/auth/reset", post(account::reset))
         .route("/me/password", put(account::change_password))
         .route("/me/appearance", put(account::appearance))
+        .route("/me/message-emails", put(account::message_emails))
         .route("/me/delete", post(account::delete))
         .route("/me", get(people::me).put(people::save))
         .route(

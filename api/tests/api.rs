@@ -5,7 +5,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use charmed::{App, Config, router};
+use charmed::{App, Config, Mail, router};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -26,18 +26,26 @@ struct Reply {
 
 impl Site {
     fn new(db: PgPool) -> Self {
+        Self::with(db, |_| {})
+    }
+
+    fn with(db: PgPool, change: impl FnOnce(&mut Config)) -> Self {
         let photos = tempfile::tempdir().unwrap();
-        let app = App::new(
-            db.clone(),
-            Config {
-                database_url: String::new(),
-                listen: String::new(),
-                public_url: "http://site.test".into(),
-                web_dir: "does-not-exist".into(),
-                photo_dir: photos.path().into(),
-                trust_proxy: false,
-            },
-        );
+        let mut config = Config {
+            database_url: String::new(),
+            listen: String::new(),
+            public_url: "http://site.test".into(),
+            web_dir: "does-not-exist".into(),
+            photo_dir: photos.path().into(),
+            trust_proxy: false,
+            resend_api_key: None,
+            resend_url: String::new(),
+            mail_from: "Charmed <support@charmed.lol>".into(),
+            mail_daily_limit: 100,
+            mail_retry: std::time::Duration::from_millis(10),
+        };
+        change(&mut config);
+        let app = App::new(db.clone(), config);
         Site {
             router: router(app.clone()),
             app,
@@ -1838,4 +1846,292 @@ async fn appearance_is_saved_on_the_account(db: PgPool) {
         "device",
         "the same on another device"
     );
+}
+
+/// Makes every message, and every alert already sent, `minutes` older.
+async fn wait_minutes(site: &Site, minutes: i32) {
+    for sql in [
+        "update messages set created_at = created_at - make_interval(mins => $1)",
+        "update reports set created_at = created_at - make_interval(mins => $1)",
+        "update users set messages_alerted_at = messages_alerted_at - make_interval(mins => $1),
+                          reports_alerted_at = reports_alerted_at - make_interval(mins => $1)",
+    ] {
+        sqlx::query(sql)
+            .bind(minutes)
+            .execute(&site.db)
+            .await
+            .unwrap();
+    }
+}
+
+/// The emails one round of alerts sends.
+async fn alerts(site: &Site) -> Vec<Mail> {
+    let before = site.app.mailer.sent().len();
+    site.app.send_alerts().await.unwrap();
+    site.app.mailer.sent()[before..].to_vec()
+}
+
+#[sqlx::test]
+async fn emails_about_messages_while_away(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let kim = add(&site, "Kim", "Plano, TX", json!({})).await;
+    let (sam_id, kim_id) = (id_of(&site, &sam).await, id_of(&site, &kim).await);
+    let ana_id = id_of(&site, &ana).await;
+    assert_eq!(
+        site.get("/me", &ana).await.body["message_emails"],
+        true,
+        "on to start"
+    );
+
+    say(&site, &sam, &ana_id, "Hi Ana, secret plans").await;
+    assert!(
+        alerts(&site).await.is_empty(),
+        "not while it's new: she may be about to read it"
+    );
+    wait_minutes(&site, 11).await;
+    let sent = alerts(&site).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, "ana@example.com");
+    assert_eq!(
+        sent[0].subject, "New message on Charmed",
+        "no names on lock screens"
+    );
+    assert!(
+        sent[0].body.contains("Sam wrote to you"),
+        "{}",
+        sent[0].body
+    );
+    assert!(
+        sent[0].body.contains("http://site.test/messages/"),
+        "{}",
+        sent[0].body
+    );
+    assert!(
+        !sent[0].body.contains("secret"),
+        "never what the message says"
+    );
+    assert!(alerts(&site).await.is_empty(), "once per conversation");
+
+    say(&site, &sam, &ana_id, "Hello?").await;
+    say(&site, &kim, &ana_id, "Hey").await;
+    wait_minutes(&site, 11).await;
+    assert!(alerts(&site).await.is_empty(), "at most one an hour");
+    wait_minutes(&site, 60).await;
+    let sent = alerts(&site).await;
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].body.contains("Kim wrote"), "{}", sent[0].body);
+    assert!(
+        !sent[0].body.contains("Sam"),
+        "Sam's is still unread since the last email"
+    );
+
+    // Reading starts it over.
+    site.get(&format!("/messages/{sam_id}"), &ana).await;
+    site.get(&format!("/messages/{kim_id}"), &ana).await;
+    say(&site, &sam, &ana_id, "Still there?").await;
+    say(&site, &kim, &ana_id, "Ping").await;
+    wait_minutes(&site, 61).await;
+    let sent = alerts(&site).await;
+    assert_eq!(sent.len(), 1, "one email for both");
+    assert_eq!(sent[0].subject, "New messages on Charmed");
+    assert!(
+        sent[0].body.contains("wrote to you")
+            && sent[0].body.contains("Sam")
+            && sent[0].body.contains("Kim")
+    );
+    assert!(
+        sent[0].body.contains("http://site.test/messages\n"),
+        "{}",
+        sent[0].body
+    );
+
+    // Turned off.
+    let res = site
+        .put("/me/message-emails", &ana, json!({ "on": false }))
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    assert_eq!(site.get("/me", &ana).await.body["message_emails"], false);
+    site.get(&format!("/messages/{sam_id}"), &ana).await;
+    say(&site, &sam, &ana_id, "Last one").await;
+    wait_minutes(&site, 61).await;
+    assert!(alerts(&site).await.is_empty());
+
+    // Nothing about someone blocked.
+    site.put("/me/message-emails", &ana, json!({ "on": true }))
+        .await;
+    assert_eq!(
+        act(&site, &ana, &format!("/people/{sam_id}/block")).await,
+        StatusCode::NO_CONTENT
+    );
+    wait_minutes(&site, 61).await;
+    assert!(alerts(&site).await.is_empty());
+}
+
+#[sqlx::test]
+async fn emails_admins_about_new_reports(db: PgPool) {
+    let site = Site::new(db);
+    let boss = add(&site, "Boss", "Austin, TX", json!({})).await;
+    make_admin(&site, &boss).await;
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let kim = add(&site, "Kim", "Plano, TX", json!({})).await;
+    let sam_id = id_of(&site, &sam).await;
+    let report = async |who: &str| {
+        let body = json!({ "reason": "Fake profile", "note": "" });
+        let path = format!("/people/{sam_id}/report");
+        site.send("POST", &path, Some(who), Some(body)).await.status
+    };
+    assert!(alerts(&site).await.is_empty());
+    assert_eq!(report(&ana).await, StatusCode::NO_CONTENT);
+    let sent = alerts(&site).await;
+    assert_eq!(sent.len(), 1, "only admins");
+    assert_eq!(
+        (sent[0].to.as_str(), sent[0].subject.as_str()),
+        ("boss@example.com", "New reports on Charmed")
+    );
+    assert!(
+        sent[0]
+            .body
+            .contains("There is a new report to review: http://site.test/admin"),
+        "{}",
+        sent[0].body
+    );
+    assert!(alerts(&site).await.is_empty());
+    assert_eq!(report(&kim).await, StatusCode::NO_CONTENT);
+    assert!(alerts(&site).await.is_empty(), "at most one an hour");
+    wait_minutes(&site, 61).await;
+    let sent = alerts(&site).await;
+    assert!(
+        sent[0].body.contains("There is a new report"),
+        "only the one since: {}",
+        sent[0].body
+    );
+}
+
+#[sqlx::test]
+async fn account_emails_come_first_when_the_day_runs_low(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let ana = add(&site, "Ana", "Plano, TX", json!({})).await;
+    let ana_id = id_of(&site, &ana).await;
+    say(&site, &sam, &ana_id, "Hi").await;
+    wait_minutes(&site, 11).await;
+    let today = |sent: i32| {
+        sqlx::query("update mail_days set sent = $1 where day = (now() at time zone 'utc')::date")
+            .bind(sent)
+            .execute(&site.db)
+    };
+    today(70).await.unwrap();
+    assert!(alerts(&site).await.is_empty(), "alerts stop at 70 of 100");
+    let forgot = async || {
+        let before = site.app.mailer.sent().len();
+        site.post("/auth/forgot", json!({ "email": "sam@example.com" }))
+            .await;
+        site.app.mailer.sent().len() - before
+    };
+    assert_eq!(forgot().await, 1, "account emails still go");
+    today(100).await.unwrap();
+    assert_eq!(forgot().await, 0, "until the day's allowance is used up");
+    sqlx::query("update mail_days set day = day - 1")
+        .execute(&site.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        alerts(&site).await.len(),
+        1,
+        "a new day: Ana's alert was waiting"
+    );
+}
+
+#[sqlx::test]
+async fn sends_through_resend(db: PgPool) {
+    use axum::{extract::State, http::HeaderMap, routing::post};
+    use std::sync::{Arc, Mutex};
+    type Seen = Arc<Mutex<Vec<(HeaderMap, Value)>>>;
+    // A stand-in for Resend: fails once, then takes one email, then refuses one as invalid.
+    let seen: Seen = Arc::default();
+    let answers = Arc::new(Mutex::new(vec![422, 200, 500]));
+    let fake = Router::new()
+        .route(
+            "/emails",
+            post(
+                async |State((seen, answers)): State<(Seen, Arc<Mutex<Vec<u16>>>)>,
+                       headers: HeaderMap,
+                       axum::Json(body): axum::Json<Value>| {
+                    seen.lock().unwrap().push((headers, body));
+                    let status =
+                        StatusCode::from_u16(answers.lock().unwrap().pop().unwrap()).unwrap();
+                    (
+                        status,
+                        axum::Json(json!({ "id": "1", "name": "validation_error" })),
+                    )
+                },
+            ),
+        )
+        .with_state((seen.clone(), answers));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, fake).await.unwrap() });
+    let site = Site::with(db, |config| {
+        config.resend_api_key = Some("re_test".into());
+        config.resend_url = format!("http://{address}/emails");
+    });
+    let wait_for = async |count: usize| {
+        for _ in 0..200 {
+            if seen.lock().unwrap().len() >= count {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!(
+            "Resend was asked {} times, not {count}",
+            seen.lock().unwrap().len()
+        );
+    };
+
+    let real = |name: &str| with(form(name), "email", &format!("{name}@charmed.lol"));
+    assert_eq!(
+        site.post("/auth/signup", real("sam")).await.status,
+        StatusCode::ACCEPTED
+    );
+    wait_for(2).await;
+    {
+        let seen = seen.lock().unwrap();
+        let ((first, body), (again, _)) = (&seen[0], &seen[1]);
+        assert_eq!(first["authorization"], "Bearer re_test");
+        assert_eq!(
+            first["idempotency-key"], again["idempotency-key"],
+            "a retry can't send it twice"
+        );
+        assert_eq!(body["from"], "Charmed <support@charmed.lol>");
+        assert_eq!(body["to"], json!(["sam@charmed.lol"]));
+        assert_eq!(body["subject"], "Confirm your email for Charmed");
+        assert!(
+            body["text"]
+                .as_str()
+                .unwrap()
+                .contains("http://site.test/verify#")
+        );
+    }
+    assert!(site.app.mailer.sent().is_empty(), "not kept in memory");
+
+    assert_eq!(
+        site.post("/auth/signup", real("ana")).await.status,
+        StatusCode::ACCEPTED
+    );
+    wait_for(3).await;
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        3,
+        "a refused email isn't retried"
+    );
+
+    // Made-up addresses are only printed, even with a key.
+    site.post("/auth/signup", form("kim")).await;
+    assert_eq!(site.app.mailer.sent().len(), 1);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(seen.lock().unwrap().len(), 3);
 }
