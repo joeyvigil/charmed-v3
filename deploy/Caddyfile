@@ -1,0 +1,5 @@
+# The test address, while v1 stays on charmed.lol.
+v3.charmed.lol {
+	encode zstd gzip
+	reverse_proxy app:8100
+}

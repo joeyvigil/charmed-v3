@@ -52,6 +52,8 @@ Each API test makes its own empty database, so your development data is safe.
 
 The load test runs a copy of the site with 100,000 made-up members, on one CPU like the server: see `bench/README.md`.
 
+The server, deploying through GitHub Actions, getting in and backups: see `deploy/README.md`.
+
 ## Good to know
 
 - With an `https://` address (on the server) the API refuses to start without a Resend key, so emails can't silently go

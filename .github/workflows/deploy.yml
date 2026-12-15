@@ -1,0 +1,88 @@
+# On every push to main: run the tests, then build the site's image and send it to the server (deploy/README.md).
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits for the one running.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: charmed
+          POSTGRES_PASSWORD: charmed
+          POSTGRES_DB: charmed_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U charmed" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgres://charmed:charmed@127.0.0.1:5432/charmed_dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: api
+      - name: API
+        working-directory: api
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Website
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+  deploy:
+    needs: test
+    # Waits until the server's address is set in the repo's variables.
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: charmed-app:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Send it to the server
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          docker save charmed-app:latest | gzip > image.tar.gz
+          tar -cf bundle.tar image.tar.gz -C deploy compose.yml Caddyfile
+          # The deploy key can only run charmed-deploy on the server, which reads this tar.
+          ssh -i ~/.ssh/deploy -p 2222 -o BatchMode=yes deploy@"$HOST" < bundle.tar
