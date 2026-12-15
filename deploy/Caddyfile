@@ -1,5 +1,9 @@
-# The test address, while v1 stays on charmed.lol.
 # The app compresses its own answers.
-v3.charmed.lol {
+charmed.lol {
 	reverse_proxy app:8100
+}
+
+# The test address from before the launch, and www, go to the main one.
+www.charmed.lol, v3.charmed.lol {
+	redir https://charmed.lol{uri} permanent
 }

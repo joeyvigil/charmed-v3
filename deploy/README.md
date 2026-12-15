@@ -1,7 +1,7 @@
 # The server
 
 One Vultr server in Dallas (1 CPU, 1 GB, Debian 13, automatic backups on) runs Postgres, the app and Caddy with Docker
-Compose, in `/srv/charmed`. For now it answers at **https://v3.charmed.lol**, while v1 stays on charmed.lol.
+Compose, in `/srv/charmed`. It answers at **https://charmed.lol**; `www` and the old test address `v3` forward there.
 
 ## How a change gets there
 
