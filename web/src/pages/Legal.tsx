@@ -187,8 +187,9 @@ export function Privacy() {
       <h2>Who else handles it</h2>
       <p>These companies store or carry information for us, under contract, only to run Charmed:</p>
       <ul>
-        <li><b>Vultr</b> hosts the site and its database.</li>
-        <li><b>Cloudflare</b> stores photos.</li>
+        <li><b>Vultr</b> hosts the site, its database and your photos, and keeps backups of them.</li>
+        <li><b>Cloudflare</b> looks up our web address, and passes on what you write to {contact}. From there it goes to our
+          email inbox, with another provider.</li>
         <li><b>Resend</b> delivers our emails, so it sees your email address and what we send you.</li>
       </ul>
       <p>

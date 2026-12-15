@@ -1,20 +1,19 @@
 /**
- * Details the legal pages need. While `draft` is true each page says so, and blanks are highlighted.
- * Before launch: form the LLC (or name whoever really runs Charmed), make the contact address receive mail, empty
- * `placeholders` and set `draft` to false. site.test.ts refuses that while placeholders remain.
+ * Details the legal pages need. While `draft` is true each page says so, and blanks are highlighted. site.test.ts
+ * refuses `draft: false` while placeholders or blanks remain.
  */
 export const LEGAL = {
-  draft: true,
-  /** Details shown highlighted, as stand-ins: charmed.lol LLC doesn't exist yet, and the address doesn't receive mail. */
-  placeholders: ["operator", "contact"] as string[],
-  /** The person or company that runs Charmed, as on official papers. */
-  operator: "charmed.lol LLC",
+  draft: false,
+  /** Details shown highlighted, as stand-ins. */
+  placeholders: [] as string[],
+  /** Who runs Charmed. There is no company, and the owner keeps their name off the site (December 2026). */
+  operator: "an individual in Texas",
   /** Where members write about privacy, safety and anything else. */
   contact: "support@charmed.lol",
   /** Whose laws apply to the terms. */
   state: "Texas",
   /** How many days database backups are kept before they're overwritten. */
-  backupDays: "",
+  backupDays: "30",
   /** When the pages last changed in a way that matters, such as "January 5, 2027". */
-  updated: "",
+  updated: "December 15, 2026",
 };
