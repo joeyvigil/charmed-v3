@@ -57,12 +57,35 @@ The cheapest way past both is a server with 2 CPUs and 2 GB.
 
 Open pages each hold a live connection: 10,000 of them took 145 MB, about 11 KB each.
 
+These were measured before the filling script packed its tables: over half of them was empty space, so the laptop
+numbers are a little low.
+
+## On a real server
+
+On December 15, 2026 the same test ran on a temporary copy of the live server (Vultr, 1 CPU, 1 GB, Dallas), through
+Caddy and HTTPS, with the load sent from a second server in the same datacenter. Both were deleted afterwards.
+
+- **The mix held 160 requests a second within 100 ms**, three runs of 45 seconds out of three. Higher rates weren't
+  tried on their own. At one request every 10 seconds each, that's about 1,600 people on the site at once.
+- **About a third of the CPU was still free then.** The database used 36%, the app 16% and Caddy, for HTTPS, 14%.
+- **That server's disk stalled**, for about 3 seconds at a time, and runs that met a stall failed at any rate from 114
+  up. It did so with no load at all: 66 of 300 seconds had a read over 20 ms, the worst 2.2 s. The live server, checked
+  at the same time, had none (worst 4 ms). If the site ever freezes for seconds, look at the disk first.
+- **Opening a conversation is the costliest request**, 30% of the database's time: about 16 disk reads, since its
+  messages are spread out. More memory is the cure, so 2 GB helps before a second CPU does.
+
+Don't send the load from the office network: single requests took up to 5 seconds on the way to Dallas.
+
+To repeat it, set up a server with `deploy/setup.sh`, fill it with `seed.sql`, and run the load generator on another one
+with `TARGET=https://ADDRESS INSECURE=1` and `REMOTE="ssh -p 2222 admin@ADDRESS"`.
+
 ## What changed because of it
 
 - **Search** walks outward from you through a map index (`cube`), and stops once it has a page. Each member's place
   has a tiny extra nudge by join date, so the newest in a city come first without reading the whole city. Only the
   filters you use go into the query, and words and games are kept ready on the profile, with their own indexes. Rare
-  words fetch the profiles holding them and sort those; common ones walk outward (`FEW_HOLD_WORDS`).
+  words fetch the profiles holding them and sort those; common ones walk outward (`FEW_HOLD_WORDS`). Which it is comes
+  from Postgres's own estimate (0.2 ms); counting them took 20 ms on the server.
 - **The count** stops at 100 ("100+ people"), and is skipped when a page isn't full. Counting to 1,000 was 40% of all
   database work.
 - **Shelves** live in the profile row as JSON (migration 0011), so showing someone no longer reads a second table.
