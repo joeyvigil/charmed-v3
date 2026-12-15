@@ -83,9 +83,12 @@ tar -x -C "$incoming"
 # Keep the running image, to go back to by hand: docker tag charmed-app:previous charmed-app:latest
 docker image inspect charmed-app:latest >/dev/null 2>&1 && docker tag charmed-app:latest charmed-app:previous
 gunzip -c "$incoming/image.tar.gz" | docker load
+cmp -s "$incoming/Caddyfile" Caddyfile && caddy_changed=no || caddy_changed=yes
 install -m 640 "$incoming/compose.yml" "$incoming/Caddyfile" .
 grep -q '^RESEND_API_KEY=.' .env || { echo "RESEND_API_KEY is empty in /srv/charmed/.env"; exit 1; }
 docker compose up -d --remove-orphans
+# Caddy reads its file only when its container is made.
+[ "$caddy_changed" = no ] || docker compose up -d --no-deps --force-recreate caddy
 # Migrations run as the app starts; wait for it to answer.
 for i in $(seq 90); do
   if docker compose exec -T caddy wget -qO- http://app:8100/api/health >/dev/null 2>&1; then
