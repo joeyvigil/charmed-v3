@@ -221,8 +221,9 @@ textarea { height: auto; padding-block: 12px; line-height: 1.5; resize: vertical
 .legal a[href^="tel:"] { white-space: nowrap; }
 .foot { margin-top: auto; background: var(--mist); }
 .foot .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 18px; font-size: 15px; font-weight: 600; }
-/* The scene runs on behind the links. */
-.welcome { padding-bottom: 60px; }
+/* The scene fills the whole page, behind the header and these links. */
+.top:has(+ .welcome) { position: relative; z-index: 1; height: 64px; background: none; }
+.welcome { margin-top: -64px; padding-block: 64px 60px; }
 .welcome + .foot { position: relative; z-index: 1; height: 60px; margin-top: -60px; background: none; color: #fff; }
 .welcome + .foot :focus-visible { outline-color: #fff; }
 
