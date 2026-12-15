@@ -931,6 +931,32 @@ async fn searching(db: PgPool) {
         ["Near", "Twin", "Mid", "Many"],
         "Boston is nearer than Seattle"
     );
+
+    // Words that very many people have are looked for another way (`FEW_HOLD_WORDS`), and find the same people.
+    sqlx::raw_sql(
+        "insert into users (email, password_hash, email_verified_at)
+             select 'crowd' || n || '@example.com', 'none', now() from generate_series(1, 6000) n;
+         insert into profiles (user_id, name, birthdate, city, lat, lon, looking_for, words)
+             select id, 'Crowd', '1990-01-01', 'Boston, MA', 42.338, -71.018, '{Friends}', 'crowd 100% zorp'
+             from users where email like 'crowd%@example.com';
+         update profiles set words = words || ' zorp' where name in ('Near', 'Mid');
+         analyze profiles;",
+    )
+    .execute(&site.db)
+    .await
+    .unwrap();
+    let plan: serde_json::Value = sqlx::query_scalar(
+        "explain (format json) select from profiles p where p.words like '%zorp%'",
+    )
+    .fetch_one(&site.db)
+    .await
+    .unwrap();
+    assert!(plan[0]["Plan"]["Plan Rows"].as_i64().unwrap() > 5000);
+    let crowd = site.get("/people?q=Zorp", &sam).await.body;
+    assert_eq!(crowd["total"], 101);
+    assert_eq!(names(&crowd)[..3], ["Near", "Mid", "Crowd"]);
+    let exact = site.get("/people?q=100%25+zorp", &sam).await.body;
+    assert_eq!(names(&exact)[..2], ["Crowd", "Crowd"], "% is only a %");
 }
 
 async fn id_of(site: &Site, cookie: &str) -> String {

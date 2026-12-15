@@ -132,6 +132,10 @@ select n, 'bench-' || n as token, m.id as member,
              order by conv.last_at desc limit 20) as partners
 from m where n <= :sessions;
 
-vacuum analyze;
+-- Filling rewrites every profile and conversation a few times, which leaves more than half of those tables empty, and
+-- then searches wade through the gaps. Real edits reuse the space. "full" packs the tables, the second vacuum marks
+-- their pages as settled for index-only scans.
+vacuum full analyze;
+vacuum;
 select (select count(*) from users) as members, (select count(*) from conversations) as conversations,
        (select count(*) from messages) as messages, pg_size_pretty(pg_database_size(current_database())) as size;

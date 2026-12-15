@@ -13,6 +13,8 @@
 //!   CONNECTIONS=256                 most requests at once
 //!   WS=0                            WebSockets to hold open throughout, as members with a page open
 //!   CONTAINERS="app=ID db=ID"       Docker containers to report CPU and memory for
+//!   REMOTE="ssh -p 2222 admin@HOST" read those containers' numbers on another machine, through this command
+//!   INSECURE=1                      accept any HTTPS certificate, for a test server with no domain name
 
 use std::{
     collections::BTreeMap,
@@ -179,18 +181,25 @@ struct Container {
     dir: String,
 }
 
+/// Reads a file here, or on the machine REMOTE reaches.
+fn read(path: &str) -> Option<String> {
+    match env::var("REMOTE").ok().filter(|r| !r.is_empty()) {
+        None => std::fs::read_to_string(path).ok(),
+        Some(remote) => {
+            let out = std::process::Command::new("sh").arg("-c").arg(format!("{remote} cat {path}")).output().ok()?;
+            out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+        }
+    }
+}
+
 impl Container {
     fn cpu_micros(&self) -> u64 {
-        std::fs::read_to_string(format!("{}/cpu.stat", self.dir))
-            .ok()
+        read(&format!("{}/cpu.stat", self.dir))
             .and_then(|s| s.lines().find_map(|l| l.strip_prefix("usage_usec ")?.parse().ok()))
             .unwrap_or(0)
     }
     fn memory_mb(&self) -> u64 {
-        std::fs::read_to_string(format!("{}/memory.current", self.dir))
-            .ok()
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .unwrap_or(0)
+        read(&format!("{}/memory.current", self.dir)).and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0)
             / 1_048_576
     }
 }
@@ -204,7 +213,7 @@ fn containers() -> Vec<Container> {
             ["/sys/fs/cgroup/system.slice/docker-{}.scope", "/sys/fs/cgroup/docker/{}"]
                 .iter()
                 .map(|p| p.replace("{}", id))
-                .find(|d| std::path::Path::new(d).exists())
+                .find(|d| read(&format!("{d}/cpu.stat")).is_some())
                 .map(|dir| Container { label: label.into(), dir })
                 .or_else(|| {
                     eprintln!("can't find the cgroup of {label}; its CPU won't be shown");
@@ -344,6 +353,7 @@ async fn main() {
         client: reqwest::Client::builder()
             .pool_max_idle_per_host(connections)
             .tcp_nodelay(true)
+            .tls_danger_accept_invalid_certs(var::<String>("INSECURE", "") == "1")
             .build()
             .unwrap(),
         target,

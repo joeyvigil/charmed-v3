@@ -313,9 +313,9 @@ pub struct Found {
 /// 1,000 was 40% of the database's work at 100,000 members.
 const COUNT_UP_TO: i64 = 101;
 
-/// Up to how many profiles holding a search's words are fetched and sorted by distance, rather than walking outward
-/// until enough turn up. Walking wins when they're common; fetching when they're rare or far away.
-const FEW_HOLD_WORDS: i64 = 2000;
+/// Up to about how many profiles holding a search's words are fetched and sorted by distance, rather than walking
+/// outward until enough turn up. Walking wins when they're common; fetching when they're rare or far away.
+const FEW_HOLD_WORDS: i64 = 5000;
 
 /// What a search asks for, ready to go into SQL.
 struct Asked<'a> {
@@ -326,6 +326,9 @@ struct Asked<'a> {
     games: Vec<String>,
     /// The words as `like` patterns.
     patterns: Vec<String>,
+    /// So many profiles hold the words that finding them all through the word index is slower than reading people
+    /// until there are enough.
+    common_words: bool,
 }
 
 /// Who a search finds, with p as their profile, u their account and d.miles the distance. Only the filters in use go
@@ -412,12 +415,29 @@ fn push_matches(sql: &mut QueryBuilder<Postgres>, asked: &Asked) {
             .push_bind(asked.games.clone())
             .push("::text[]) g) ");
     }
-    // One plain `like` a word: Postgres's trigram index can find the profiles holding it.
+    // One plain `like` a word: Postgres's trigram index can find the profiles holding it. `|| ''` hides that index.
     for pattern in &asked.patterns {
-        sql.push("and p.words like ")
-            .push_bind(pattern.clone())
-            .push(" ");
+        sql.push(if asked.common_words {
+            "and (p.words || '') like "
+        } else {
+            "and p.words like "
+        })
+        .push_bind(pattern.clone())
+        .push(" ");
     }
+}
+
+/// Postgres's own estimate of how many profiles hold these words, from its statistics: a fraction of a millisecond,
+/// where counting them took 20 on the server. Often off by half, which only costs time: both ways of searching find the
+/// same people.
+async fn about_how_many(app: &App, patterns: &[String]) -> Result<i64> {
+    let mut sql =
+        QueryBuilder::<Postgres>::new("explain (format json) select from profiles p where true ");
+    for pattern in patterns {
+        sql.push("and p.words like ").push_bind(pattern).push(" ");
+    }
+    let Jsonb(plan): Jsonb<serde_json::Value> = sql.build_query_scalar().fetch_one(&app.db).await?;
+    Ok(plan[0]["Plan"]["Plan Rows"].as_i64().unwrap_or(0))
 }
 
 /// The nearest people first, then the newest members.
@@ -448,6 +468,12 @@ pub async fn search(
         .fetch_all(&app.db)
         .await?
     };
+    // Postgres can find people by distance or by a word, and with words it sometimes guessed wrong. Walking outward
+    // from Boston for "chicago" read most of the country before reaching anyone. So: if few profiles hold the words,
+    // fetch those and sort them; if many do, walking outward soon finds a page of them.
+    let common_words =
+        !patterns.is_empty() && about_how_many(&app, &patterns).await? > FEW_HOLD_WORDS;
+    let fetch_by_words = !patterns.is_empty() && !common_words;
     let asked = Asked {
         me,
         here: match here {
@@ -457,26 +483,7 @@ pub async fn search(
         search: &search,
         games: search.game.iter().take(10).cloned().collect(),
         patterns,
-    };
-
-    // Postgres can find people by distance or by a word, and with words it sometimes guessed wrong. Walking outward
-    // from Boston for "chicago" read most of the country before reaching anyone. So: if few profiles hold the words,
-    // fetch those and sort them; if many do, walking outward soon finds a page of them.
-    let few_hold_words = if asked.patterns.is_empty() {
-        false
-    } else {
-        let mut probe = QueryBuilder::<Postgres>::new("select count(*) < ");
-        probe
-            .push(FEW_HOLD_WORDS + 1)
-            .push(" from (select 1 from profiles p where true ");
-        for pattern in &asked.patterns {
-            probe
-                .push("and p.words like ")
-                .push_bind(pattern.clone())
-                .push(" ");
-        }
-        probe.push(format!("limit {}) x", FEW_HOLD_WORDS + 1));
-        probe.build_query_scalar().fetch_one(&app.db).await?
+        common_words,
     };
 
     let mut find = QueryBuilder::<Postgres>::new(concat!("select ", columns!()));
@@ -489,7 +496,7 @@ pub async fn search(
                 .push_bind(lat)
                 .push(", ")
                 .push_bind(lon)
-                .push(if few_hold_words { ")) + 0" } else { "))" })
+                .push(if fetch_by_words { ")) + 0" } else { "))" })
                 .push(", p.joined desc, p.user_id ");
         }
         // Without a city of your own there are no distances: the newest members first.
