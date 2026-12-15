@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, messageOf, post } from "../api";
-import { spines, themeOf } from "../profile";
+import catRain from "../scene/cat-rain.mp4";
 import { useSession } from "../session";
 
 export function Welcome({ mode }: { mode: "signup" | "login" }) {
@@ -10,11 +10,11 @@ export function Welcome({ mode }: { mode: "signup" | "login" }) {
   return (
     <main className="welcome">
       <title>{mode === "signup" ? "Charmed: dating for people who play games" : "Log in | Charmed"}</title>
+      <Scene />
       <div className="wrap">
         <div className="pitch">
           <h1>Find your player two</h1>
           <p>Meet people who love the games you love. Go on a date, make a friend, or find someone to play with tonight.</p>
-          <Display />
         </div>
         <div className="card">
           {sentTo ? <Sent email={sentTo} /> : mode === "signup" ? <SignUp onSent={setSentTo} /> : forgot ? <Forgot onBack={() => setForgot(false)} /> : <LogIn onSent={setSentTo} onForgot={() => setForgot(true)} />}
@@ -24,17 +24,10 @@ export function Welcome({ mode }: { mode: "signup" | "login" }) {
   );
 }
 
-function Display() {
-  const titles = ["Stardew Valley", "Hades", "Catan", "Baldur's Gate 3", "Mario Kart", "D&D", "Overcooked"];
-  return (
-    <div className="display" aria-hidden="true">
-      {spines(titles, 170, themeOf("Dracula"), 0).map((s) => (
-        <div key={s.title} className="spine" style={{ height: s.height, background: s.bg, color: s.fg, fontSize: s.size }}>
-          {s.title}
-        </div>
-      ))}
-    </div>
-  );
+/** A cat watching the rain. Phones, and people who prefer less motion, get the still picture (in styles.css) instead. */
+function Scene() {
+  const [moves] = useState(() => matchMedia("(min-width: 761px) and (prefers-reduced-motion: no-preference)").matches);
+  return moves ? <video src={catRain} autoPlay loop muted playsInline aria-hidden="true" tabIndex={-1} /> : null;
 }
 
 /** Runs a form's request, keeping its button and error message in step. */
