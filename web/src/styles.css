@@ -147,7 +147,8 @@ textarea { height: auto; padding-block: 12px; line-height: 1.5; resize: vertical
 .profile dt { color: var(--soft); font-size: 14px; }
 .profile dd { font-weight: 600; }
 
-.above .links { display: flex; align-items: center; gap: 16px; }
+.above .links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.above .links .text { align-self: auto; }
 .above .secondary { min-height: 40px; }
 .profile .photo { position: relative; }
 .ask, .message { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; border-radius: 12px; font-weight: 600; text-decoration: none; }
@@ -327,4 +328,5 @@ button.spine.empty { border: 2px dashed var(--soft); border-bottom: 0; backgroun
   .messages.reading .list, .messages:not(.reading) .choose { display: none; }
   .thread { height: calc(100dvh - 64px); border-radius: 0; }
   .back { display: grid; }
+  .above .caption { display: none; }
 }

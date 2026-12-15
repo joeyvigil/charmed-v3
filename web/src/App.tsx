@@ -98,13 +98,13 @@ function Unread() {
   return unread ? <span className="badge"><span className="sr">, </span>{unread}<span className="sr"> unread</span></span> : null;
 }
 
-export function LogOut() {
+export function LogOut({ className = "secondary" }: { className?: string }) {
   const { clear } = useSession();
   const navigate = useNavigate();
   return (
     <button
       type="button"
-      className="secondary"
+      className={className}
       onClick={async () => {
         try {
           await post("/auth/logout");

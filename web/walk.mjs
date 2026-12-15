@@ -273,7 +273,6 @@ try {
   });
   await step("log out and back in", async () => {
     await button("Profile").click();
-    await button("Account").click();
     await button("Log out").click();
     await look("login-dark");
     // Forget it on this device: logging back in should bring it back from the account.
@@ -293,7 +292,6 @@ try {
   });
   await step("forgot password", async () => {
     await button("Profile").click();
-    await button("Account").click();
     await button("Log out").click();
     await button("Forgot your password?").click();
     await fill("Email", email);

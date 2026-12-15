@@ -1,12 +1,13 @@
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { LogOut } from "../App";
 import { messageOf, post, type Profile, photoUrl } from "../api";
 import { goalText, KINDS, list, loveText, playText, spines, themeOf, whereText } from "../profile";
 import { distanceText } from "../search";
 import { useLoad, useMe } from "../session";
 
 export function MyProfile() {
-  return <ProfileView p={useMe()} above={<>How others see you<MyLinks /></>} />;
+  return <ProfileView p={useMe()} above={<><span className="caption">How others see you</span><MyLinks /></>} />;
 }
 
 function MyLinks() {
@@ -16,6 +17,7 @@ function MyLinks() {
       {me.admin && <Link to="/admin">Admin</Link>}
       <Link to="/me/edit">Edit profile</Link>
       <Link to="/account">Account</Link>
+      <LogOut className="text" />
     </span>
   );
 }

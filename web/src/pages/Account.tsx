@@ -15,15 +15,11 @@ export function Account() {
         <h2>Email</h2>
         <p>{me.email}</p>
         <p className="small">Only you see this.</p>
+        <div><LogOut /></div>
       </section>
       <Appearance />
       <Emails />
       <ChangePassword />
-      <section>
-        <h2>Log out</h2>
-        <p>Logs you out on this device.</p>
-        <div><LogOut /></div>
-      </section>
       <DeleteAccount />
     </main>
   );
