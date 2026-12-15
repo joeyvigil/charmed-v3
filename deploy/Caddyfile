@@ -7,3 +7,7 @@ charmed.lol {
 www.charmed.lol, v3.charmed.lol {
 	redir https://charmed.lol{uri} permanent
 }
+
+demo.charmed.lol {
+	reverse_proxy demo:8100
+}

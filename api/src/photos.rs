@@ -168,6 +168,14 @@ pub async fn empty_trash(app: &App) -> anyhow::Result<()> {
     }
 }
 
+/// The same photo under another id, without using more space. Each can be deleted on its own.
+pub async fn link(app: &App, photo: Uuid, copy: Uuid) -> anyhow::Result<()> {
+    for (from, to) in files(app, photo).iter().zip(files(app, copy)) {
+        tokio::fs::hard_link(from, to).await?;
+    }
+    Ok(())
+}
+
 fn files(app: &App, id: Uuid) -> [PathBuf; 2] {
     let dir = &app.config.photo_dir;
     [

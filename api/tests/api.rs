@@ -38,6 +38,7 @@ impl Site {
             web_dir: "does-not-exist".into(),
             photo_dir: photos.path().into(),
             trust_proxy: false,
+            demo: false,
             resend_api_key: None,
             resend_url: String::new(),
             mail_from: "Charmed <support@charmed.lol>".into(),
@@ -2226,4 +2227,121 @@ async fn sends_through_resend(db: PgPool) {
     assert_eq!(site.app.mailer.sent().len(), 1);
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert_eq!(seen.lock().unwrap().len(), 3);
+}
+
+#[sqlx::test]
+async fn every_visitor_to_the_demo_gets_their_own_copy(db: PgPool) {
+    // The people are made as on the real site, then moved to the addresses the demo looks for.
+    let real = Site::new(db.clone());
+    let alex = add(&real, "alex", "Chicago, IL", json!({})).await;
+    let rosa = add(&real, "rosa", "Chicago, IL", json!({})).await;
+    let (alex_id, rosa_id) = (id_of(&real, &alex).await, id_of(&real, &rosa).await);
+    assert_eq!(
+        real.upload(
+            &alex,
+            "image/png",
+            picture(300, 300, image::ImageFormat::Png)
+        )
+        .await
+        .status,
+        StatusCode::CREATED
+    );
+    say(&real, &rosa, &alex_id, "Catan on Sunday?").await;
+    say(&real, &alex, &rosa_id, "Yes!").await;
+    say(&real, &rosa, &alex_id, "I'll bring tarts").await;
+    sqlx::raw_sql(
+        "update users set email = 'demo@charmed.lol' where email like 'alex%';
+         update users set email = 'rosa@sample.invalid' where email like 'rosa%'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let site = Site::with(db, |c| {
+        c.demo = true;
+        c.photo_dir = real.photos.path().into();
+    });
+
+    let enter = async || {
+        let res = site
+            .post(
+                "/auth/login",
+                json!({ "email": "demo@charmed.lol", "password": "playertwo" }),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT);
+        res.cookie.unwrap().split(';').next().unwrap().to_owned()
+    };
+    let (one, two) = (enter().await, enter().await);
+    let me = site.get("/me", &one).await.body;
+    assert_eq!(me["name"], "alex");
+    assert_ne!(me["id"], alex_id.as_str());
+    assert_ne!(me["id"], site.get("/me", &two).await.body["id"]);
+    // Their own photo: deleting it leaves the other copies' alone.
+    let photo = me["photos"][0].as_str().unwrap();
+    assert_eq!(
+        site.send("DELETE", &format!("/me/photos/{photo}"), Some(&one), None)
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+
+    // The conversation came along, with the last message unread.
+    assert_eq!(site.get("/messages/unread", &one).await.body, 1);
+    let thread = site.get(&format!("/messages/{rosa_id}"), &one).await.body;
+    let said: Vec<_> = thread["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| (m["mine"].as_bool().unwrap(), m["body"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (false, "Catan on Sunday?"),
+            (true, "Yes!"),
+            (false, "I'll bring tarts")
+        ]
+    );
+    assert_eq!(site.get("/messages/unread", &one).await.body, 0);
+
+    // What one visitor writes, the other doesn't see; nor do they find each other.
+    assert_eq!(
+        say(&site, &one, &rosa_id, "Secret").await.status,
+        StatusCode::CREATED
+    );
+    let other = site.get(&format!("/messages/{rosa_id}"), &two).await.body;
+    assert_eq!(other["messages"].as_array().unwrap().len(), 3);
+    let found = site.get("/people", &two).await.body;
+    assert_eq!(found["total"], 1);
+    assert_eq!(found["people"][0]["name"], "rosa");
+
+    // Nothing that sends email or keeps a visitor's picture.
+    for path in ["/auth/signup", "/auth/resend", "/auth/forgot"] {
+        assert_eq!(
+            site.post(path, form("eve")).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{path}"
+        );
+    }
+    assert_eq!(
+        site.upload(
+            &one,
+            "image/png",
+            picture(300, 300, image::ImageFormat::Png)
+        )
+        .await
+        .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // A day later the copies are gone, and the original isn't.
+    sqlx::query("update users set created_at = now() - interval '25 hours' where id::text = $1")
+        .bind(me["id"].as_str().unwrap())
+        .execute(&site.db)
+        .await
+        .unwrap();
+    site.app.clean_up().await.unwrap();
+    assert_eq!(site.get("/me", &one).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(site.get("/me", &two).await.status, StatusCode::OK);
+    enter().await;
 }

@@ -320,6 +320,7 @@ const FEW_HOLD_WORDS: i64 = 5000;
 /// What a search asks for, ready to go into SQL.
 struct Asked<'a> {
     me: Uuid,
+    demo: bool,
     /// Where the one searching lives, if their profile says.
     here: Option<(f64, f64)>,
     search: &'a Search,
@@ -361,6 +362,10 @@ fn push_matches(sql: &mut QueryBuilder<Postgres>, asked: &Asked) {
         .push(" union all select blocker from blocks where blocked = ")
         .push_bind(me)
         .push(") ");
+    // Visitors to the demo don't see each other.
+    if asked.demo {
+        sql.push("and u.email like '%@sample.invalid' ");
+    }
     let search = asked.search;
     if let Some(miles) = search.miles {
         match asked.here {
@@ -476,6 +481,7 @@ pub async fn search(
     let fetch_by_words = !patterns.is_empty() && !common_words;
     let asked = Asked {
         me,
+        demo: app.config.demo,
         here: match here {
             Some((Some(lat), Some(lon))) => Some((lat, lon)),
             _ => None,

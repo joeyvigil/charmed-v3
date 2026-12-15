@@ -10,6 +10,8 @@ pub struct Config {
     pub photo_dir: PathBuf,
     /// Set only behind our own proxy: it makes us believe the X-Forwarded-For header.
     pub trust_proxy: bool,
+    /// The site visitors can try without an account. See demo.rs.
+    pub demo: bool,
     /// Without one, emails are only printed to the log. Never printed or logged itself.
     pub resend_api_key: Option<String>,
     pub resend_url: String,
@@ -37,6 +39,7 @@ impl Config {
             web_dir: var("WEB_DIR", "../web/dist").into(),
             photo_dir: var("PHOTO_DIR", "../data/photos").into(),
             trust_proxy: var("TRUST_PROXY", "false") == "true",
+            demo: var("DEMO", "false") == "true",
             resend_api_key: env::var("RESEND_API_KEY")
                 .ok()
                 .filter(|key| !key.is_empty()),
@@ -45,9 +48,9 @@ impl Config {
             mail_daily_limit: var("MAIL_DAILY_LIMIT", "100").parse()?,
             mail_retry: Duration::from_secs(5),
         };
-        // Without Resend, emails are only written to the log, and they contain login links.
+        // Without Resend, emails are only written to the log, and they contain login links. The demo sends none.
         anyhow::ensure!(
-            !config.secure() || config.resend_api_key.is_some(),
+            !config.secure() || config.demo || config.resend_api_key.is_some(),
             "set RESEND_API_KEY: on a public https address emails must really be sent"
         );
         Ok(config)

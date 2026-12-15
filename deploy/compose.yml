@@ -42,6 +42,24 @@ services:
       db:
         condition: service_healthy
 
+  # The demo, with its own database of made-up people (api/src/demo.rs). It can't log in to the real one, and the limits
+  # keep a busy demo from slowing down the real site.
+  demo:
+    image: charmed-app:latest
+    restart: unless-stopped
+    environment:
+      DEMO: "true"
+      DATABASE_URL: postgres://demo:${DEMO_POSTGRES_PASSWORD:?}@db:5432/charmed_demo
+      PUBLIC_URL: https://demo.charmed.lol
+      TRUST_PROXY: "true"
+    volumes:
+      - /srv/charmed/demo-photos:/data/photos
+    mem_limit: 200m
+    cpus: 0.3
+    depends_on:
+      db:
+        condition: service_healthy
+
   # HTTPS, with certificates from Let's Encrypt.
   caddy:
     image: caddy:2

@@ -61,11 +61,12 @@ chmod 600 /home/admin/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
 
 # The site's folder. Photos belong to the app's user inside its container ("nobody").
 install -d -m 750 -o deploy -g deploy /srv/charmed
-install -d -m 750 -o 65534 -g 65534 /srv/charmed/photos
+install -d -m 750 -o 65534 -g 65534 /srv/charmed/photos /srv/charmed/demo-photos
 install -d -m 750 -o root -g root /srv/charmed/backups
 if [ ! -f /srv/charmed/.env ]; then
   umask 077
   echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > /srv/charmed/.env
+  echo "DEMO_POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> /srv/charmed/.env
   echo "RESEND_API_KEY=" >> /srv/charmed/.env
   chown deploy:deploy /srv/charmed/.env
   chmod 640 /srv/charmed/.env

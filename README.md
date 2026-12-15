@@ -11,7 +11,7 @@ profile, and say hi. This is the third version, rebuilt to run on one small serv
 
 **Working now:** sign up, confirm your email, log in, set up your profile with photos, search for people with filters and distance,
 message each other (first messages go to Requests), report and block.
-Admins review reports at `/admin`. Forgot password, change password and delete account work.
+Admins review reports at `/admin`. With `DEMO=true` it's the demo at demo.charmed.lol (`deploy/README.md`). Forgot password, change password and delete account work.
 Email goes through Resend when `RESEND_API_KEY` is set (in `.env`, which git ignores); without it, emails are printed
 to the app's log. Members get an email when someone writes while they're away (they can turn it off), admins when
 there are new reports. Made-up addresses (example.com, .invalid, .test) are always only printed.

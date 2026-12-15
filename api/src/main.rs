@@ -31,6 +31,7 @@ async fn main() -> anyhow::Result<()> {
         "listening on {}, site address {}",
         config.listen, config.public_url
     );
+    let demo = config.demo;
     let app = App::new(pool, config);
 
     let cleaner = app.clone();
@@ -44,16 +45,19 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    let alerter = app.clone();
-    tokio::spawn(async move {
-        let mut timer = tokio::time::interval(Duration::from_secs(60));
-        loop {
-            timer.tick().await;
-            if let Err(e) = alerter.send_alerts().await {
-                error!("sending alerts failed: {e:#}");
+    // The demo sends no emails.
+    if !demo {
+        let alerter = app.clone();
+        tokio::spawn(async move {
+            let mut timer = tokio::time::interval(Duration::from_secs(60));
+            loop {
+                timer.tick().await;
+                if let Err(e) = alerter.send_alerts().await {
+                    error!("sending alerts failed: {e:#}");
+                }
             }
-        }
-    });
+        });
+    }
 
     axum::serve(
         listener,

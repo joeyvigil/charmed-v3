@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
-    App,
+    App, demo,
     email::{Kind, Mail},
     error::{Error, Result},
     limit::ClientIp,
@@ -255,6 +255,9 @@ pub async fn login(
 ) -> Result<(CookieJar, StatusCode)> {
     let email = clean_email(&form.email)?;
     app.limits.check(format!("login {ip}"), 50, QUARTER_HOUR)?;
+    if app.config.demo {
+        return demo::enter(&app, jar, form.password).await;
+    }
     app.limits
         .check(format!("login {email}"), 10, QUARTER_HOUR)?;
 

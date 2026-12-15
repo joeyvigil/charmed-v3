@@ -3,6 +3,7 @@ mod admin;
 mod alerts;
 mod auth;
 mod config;
+mod demo;
 mod email;
 mod error;
 mod limit;
@@ -66,6 +67,9 @@ impl App {
         ] {
             sqlx::query(sql).execute(&self.db).await?;
         }
+        if self.config.demo {
+            demo::clean_up(self).await?;
+        }
         photos::empty_trash(self).await
     }
 
@@ -84,7 +88,8 @@ impl App {
 }
 
 pub fn router(app: App) -> Router {
-    let api = Router::new()
+    let demo = app.config.demo;
+    let mut api = Router::new()
         .route("/health", get(health))
         .route("/auth/signup", post(auth::signup))
         .route("/auth/resend", post(auth::resend))
@@ -127,6 +132,10 @@ pub fn router(app: App) -> Router {
         .layer(DefaultBodyLimit::max(64 * 1024))
         // Everything here depends on who is asking.
         .layer(header_layer(header::CACHE_CONTROL, "no-store"));
+
+    if demo {
+        api = api.layer(axum::middleware::from_fn(demo::refuse));
+    }
 
     let web = &app.config.web_dir;
     let assets = Router::new()

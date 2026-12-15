@@ -1,5 +1,6 @@
 import { Link, Navigate, NavLink, Outlet, Route, Routes, ScrollRestoration, useLocation, useNavigate } from "react-router";
 import { post } from "./api";
+import { DEMO, REAL_SITE } from "./demo";
 import { useLive } from "./live";
 import { Messages } from "./pages/Messages";
 import { Account, Goodbye } from "./pages/Account";
@@ -60,6 +61,7 @@ function Layout() {
           <Link to="/" className="logo" aria-label="Charmed, home">
             <img src="/favicon.svg" alt="" width="30" height="30" />
             <span>Charmed</span>
+            {DEMO && <b className="demo">Demo</b>}
           </Link>
           <nav aria-label="Main">
             {me ? (
@@ -68,6 +70,8 @@ function Layout() {
                 <NavLink to="/messages">Messages<Unread /></NavLink>
                 <NavLink to="/me" end>Profile</NavLink>
               </>
+            ) : DEMO ? (
+              <a href={REAL_SITE} className="active">The real site</a>
             ) : pathname === "/" ? (
               <Link to="/login" className="active">Log in</Link>
             ) : (

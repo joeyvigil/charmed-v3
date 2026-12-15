@@ -1,10 +1,12 @@
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, messageOf, post } from "../api";
+import { DEMO, DEMO_LOGIN, REAL_SITE } from "../demo";
 import catRain from "../scene/cat-rain.mp4";
 import { useSession } from "../session";
 
-export function Welcome({ mode }: { mode: "signup" | "login" }) {
+export function Welcome({ mode: asked }: { mode: "signup" | "login" }) {
+  const mode = DEMO ? "login" : asked;
   const [sentTo, setSentTo] = useState("");
   const [forgot, setForgot] = useState(false);
   return (
@@ -84,6 +86,19 @@ function LogIn({ onSent, onForgot }: { onSent: (email: string) => void; onForgot
     }
     await refresh();
   });
+  if (DEMO) {
+    return (
+      <form onSubmit={submit}>
+        <h2>Try the demo</h2>
+        <p>Everyone here is made up. Search, write to people, change the profile: only you see what you do, and it's gone after a day.</p>
+        <label>Email<input name="email" type="email" autoComplete="off" defaultValue={DEMO_LOGIN.email} required /></label>
+        <label>Password<input name="password" type="password" autoComplete="off" defaultValue={DEMO_LOGIN.password} required /></label>
+        {error && <p className="problem" role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <p className="small">Looking for real people? <a href={REAL_SITE}>Go to charmed.lol</a></p>
+      </form>
+    );
+  }
   return (
     <form onSubmit={submit}>
       <h2>Welcome back</h2>
