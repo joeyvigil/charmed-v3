@@ -37,6 +37,11 @@ docker tag charmed-app:previous charmed-app:latest && docker compose up -d app
 
 A migration that already ran stays. Write migrations that only add, so the previous version keeps working with them.
 
+## Updates
+
+Debian's security updates install themselves, and the server restarts at 09:30 UTC when one needs it. Every Sunday
+`charmed-update` fetches fixes for Postgres 19 and Caddy 2. The site is down for a moment when any of these happens.
+
 ## Backups
 
 - **Vultr** copies the whole server every day.

@@ -1,13 +1,21 @@
+# Browsers remember for a year to only come here over HTTPS.
+(https_only) {
+	header Strict-Transport-Security "max-age=31536000"
+}
+
 # The app compresses its own answers.
 charmed.lol {
+	import https_only
 	reverse_proxy app:8100
 }
 
 # The test address from before the launch, and www, go to the main one.
 www.charmed.lol, v3.charmed.lol {
+	import https_only
 	redir https://charmed.lol{uri} permanent
 }
 
 demo.charmed.lol {
+	import https_only
 	reverse_proxy demo:8100
 }

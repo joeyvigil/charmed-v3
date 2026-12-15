@@ -43,6 +43,11 @@ cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 EOF
+# Some, like the kernel's, need a restart. It takes about a minute, after the night's database copy.
+cat > /etc/apt/apt.conf.d/52charmed-restart <<'EOF'
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "09:30";
+EOF
 
 # People.
 id admin || useradd --create-home --shell /bin/bash --groups sudo,docker admin
@@ -133,8 +138,36 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+
+# Fixes for Postgres 19 and Caddy 2, which Debian's updates don't cover. Sundays, after the database copy.
+cat > /usr/local/bin/charmed-update <<'EOF'
+#!/bin/bash
+set -euo pipefail
+cd /srv/charmed
+docker compose pull -q db caddy
+docker compose up -d
+docker image prune -f >/dev/null
+EOF
+chmod 755 /usr/local/bin/charmed-update
+cat > /etc/systemd/system/charmed-update.service <<'EOF'
+[Unit]
+Description=Update Postgres and Caddy
+After=charmed-backup.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/charmed-update
+EOF
+cat > /etc/systemd/system/charmed-update.timer <<'EOF'
+[Unit]
+Description=Update Postgres and Caddy every week
+[Timer]
+OnCalendar=Sun *-*-* 09:15:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
 systemctl daemon-reload
-systemctl enable --now charmed-backup.timer
+systemctl enable --now charmed-backup.timer charmed-update.timer
 
 # Firewall. Docker opens the ports it publishes (only Caddy's 80 and 443) by itself.
 ufw default deny incoming

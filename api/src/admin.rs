@@ -14,7 +14,6 @@ use crate::{
     App,
     auth::{Input, Member},
     error::{Error, Result},
-    live::Event,
 };
 
 pub struct Admin(pub Uuid);
@@ -187,10 +186,8 @@ pub async fn suspend(
         .await?;
     close(&mut *tx, me, person, &format!("Suspended: {reason}")).await?;
     tx.commit().await?;
-    app.logins.forget(person);
+    app.sessions_ended(person);
     tracing::info!("an admin suspended an account");
-    // Their open pages notice they've been logged out.
-    app.live.tell::<()>(person, &Event::Changed);
     Ok(StatusCode::NO_CONTENT)
 }
 

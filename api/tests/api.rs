@@ -1376,6 +1376,36 @@ async fn new_messages_arrive_live(db: PgPool) {
             &json!(false)
         )
     );
+
+    // Changing the password ends other logins, and their open connections with them. Ana's own page comes back.
+    let connect = async |cookie: &str| {
+        let mut req = format!("ws://{address}/api/live")
+            .into_client_request()
+            .unwrap();
+        req.headers_mut().insert("cookie", cookie.parse().unwrap());
+        req.headers_mut().insert("origin", ours.parse().unwrap());
+        tokio_tungstenite::connect_async(req).await
+    };
+    let other = site
+        .post("/auth/login", login("ana", "correct horse"))
+        .await
+        .cookie
+        .unwrap();
+    let (mut thief, _) = connect(&other).await.unwrap();
+    let change = json!({ "current": "correct horse", "new": "a new password" });
+    let res = site.put("/me/password", &ana, change).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    say(&site, &sam, &ana_id, "Just for you").await;
+    let mut got = vec![];
+    while let Ok(Some(Ok(message))) =
+        tokio::time::timeout(std::time::Duration::from_secs(5), thief.next()).await
+    {
+        got.push(message.to_string());
+    }
+    // Told to look again, then closed.
+    assert_eq!(got, [r#"{"type":"changed"}"#]);
+    assert!(connect(&other).await.is_err());
+    assert!(connect(&ana).await.is_ok());
 }
 
 async fn make_admin(site: &Site, cookie: &str) {

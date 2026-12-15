@@ -55,7 +55,7 @@ impl<T: DeserializeOwned> FromRequest<App> for Input<T> {
 pub struct Member(pub Uuid);
 
 /// Logins looked up recently, so most requests don't ask the database who they're from. There is one server, so
-/// forgetting here is enough: everything that ends sessions calls `forget`, after its change is saved.
+/// forgetting here is enough: everything that ends sessions calls `App::sessions_ended`, after its change is saved.
 #[derive(Default)]
 pub struct Logins {
     /// By the token's hash: the member, and when the database last said so.
@@ -88,7 +88,7 @@ impl Logins {
         known.insert(hash, (member, Instant::now()));
     }
 
-    /// After a member's sessions end, or they're suspended or gone.
+    /// Use `App::sessions_ended`, which also closes their live connections.
     pub fn forget(&self, member: Uuid) {
         let mut known = self.known.lock().unwrap();
         self.forgotten.fetch_add(1, Ordering::SeqCst);
@@ -99,14 +99,21 @@ impl Logins {
 impl FromRequestParts<App> for Member {
     type Rejection = Error;
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self> {
-        let jar = CookieJar::from_headers(&parts.headers);
-        let token = session_token(&jar).ok_or(Error::LoggedOut)?;
-        let hash = hash_token(token);
-        if let Some(member) = app.logins.get(&hash) {
-            return Ok(Member(member));
-        }
-        let since = app.logins.forgotten.load(Ordering::SeqCst);
-        let member: Uuid = sqlx::query_scalar(
+        member(app, &CookieJar::from_headers(&parts.headers))
+            .await
+            .map(Member)
+    }
+}
+
+/// Who is logged in with these cookies.
+pub async fn member(app: &App, jar: &CookieJar) -> Result<Uuid> {
+    let token = session_token(jar).ok_or(Error::LoggedOut)?;
+    let hash = hash_token(token);
+    if let Some(member) = app.logins.get(&hash) {
+        return Ok(member);
+    }
+    let since = app.logins.forgotten.load(Ordering::SeqCst);
+    let member: Uuid = sqlx::query_scalar(
             "select s.user_id from sessions s join users u on u.id = s.user_id and u.suspended_at is null
              where s.token_hash = $1 and s.expires_at > now()",
         )
@@ -114,9 +121,8 @@ impl FromRequestParts<App> for Member {
         .fetch_optional(&app.db)
         .await?
         .ok_or(Error::LoggedOut)?;
-        app.logins.remember(hash, member, since);
-        Ok(Member(member))
-    }
+    app.logins.remember(hash, member, since);
+    Ok(member)
 }
 
 #[derive(Deserialize)]
@@ -295,7 +301,7 @@ pub async fn logout(State(app): State<App>, jar: CookieJar) -> Result<(CookieJar
                 .fetch_optional(&app.db)
                 .await?;
         if let Some(member) = ended {
-            app.logins.forget(member);
+            app.sessions_ended(member);
         }
     }
     Ok((end_session_cookie(jar), StatusCode::NO_CONTENT))

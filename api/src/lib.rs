@@ -73,6 +73,13 @@ impl App {
         photos::empty_trash(self).await
     }
 
+    /// After some or all of a member's sessions end, or they're suspended or gone, once that is saved. Nobody stays
+    /// logged in or keeps receiving messages; pages that are still logged in connect again by themselves.
+    fn sessions_ended(&self, member: uuid::Uuid) {
+        self.logins.forget(member);
+        self.live.close(member);
+    }
+
     pub fn new(db: PgPool, config: Config) -> Self {
         App(Arc::new(Inner {
             mailer: Mailer::new(db.clone(), &config),

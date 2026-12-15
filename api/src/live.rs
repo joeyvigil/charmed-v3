@@ -10,13 +10,14 @@ use axum::{
     http::{HeaderMap, header},
     response::Response,
 };
+use axum_extra::extract::cookie::CookieJar;
 use serde::Serialize;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::{
     App,
-    auth::Member,
+    auth::{self, Member},
     error::{Error, Result},
 };
 
@@ -42,6 +43,12 @@ impl Hub {
             .subscribe()
     }
 
+    /// Ends all their connections. Each page is first told to look again, so one that was logged out notices.
+    pub fn close(&self, member: Uuid) {
+        self.tell::<()>(member, &Event::Changed);
+        self.0.lock().unwrap().remove(&member);
+    }
+
     /// Whether they have Charmed open anywhere right now.
     pub fn is_open(&self, member: Uuid) -> bool {
         self.0
@@ -62,6 +69,7 @@ impl Hub {
 pub async fn connect(
     State(app): State<App>,
     Member(me): Member,
+    jar: CookieJar,
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Result<Response> {
@@ -74,6 +82,8 @@ pub async fn connect(
         return Err(Error::NotFound);
     }
     let events = app.live.subscribe(me);
+    // Their sessions may have ended just before that, too early for `close` to find this connection.
+    auth::member(&app, &jar).await?;
     // The library sets aside 128 KB for each connection, sized for a few busy ones. Pages here only listen, and with
     // the default 2,000 open pages took 270 MB. 4 KB is plenty for the pongs and the close they send.
     let upgrade = upgrade

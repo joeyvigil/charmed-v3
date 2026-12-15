@@ -142,7 +142,7 @@ pub async fn clean_up(app: &App) -> anyhow::Result<()> {
     .fetch_all(&app.db)
     .await?;
     for member in gone {
-        app.logins.forget(member);
+        app.sessions_ended(member);
     }
     sqlx::query("delete from reports where reporter is null")
         .execute(&app.db)
