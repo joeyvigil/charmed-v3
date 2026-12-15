@@ -52,6 +52,8 @@ install -d -m 700 -o admin -g admin /home/admin/.ssh
 echo '@ADMIN_KEY@' > /home/admin/.ssh/authorized_keys
 id deploy || useradd --create-home --shell /bin/bash --groups docker deploy
 install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+# admin can look in /srv/charmed and run docker compose there.
+usermod -aG deploy admin
 echo 'command="/usr/local/bin/charmed-deploy",restrict @DEPLOY_KEY@' > /home/deploy/.ssh/authorized_keys
 chown admin:admin /home/admin/.ssh/authorized_keys
 chown deploy:deploy /home/deploy/.ssh/authorized_keys
@@ -66,6 +68,7 @@ if [ ! -f /srv/charmed/.env ]; then
   echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > /srv/charmed/.env
   echo "RESEND_API_KEY=" >> /srv/charmed/.env
   chown deploy:deploy /srv/charmed/.env
+  chmod 640 /srv/charmed/.env
 fi
 
 # Deploying: GitHub Actions sends a tar of the app's image, compose.yml and Caddyfile to the deploy user over SSH.
