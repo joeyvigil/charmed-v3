@@ -70,7 +70,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* The scene is dark in both looks, and the shade over it keeps the white words readable. */
 .welcome { position: relative; display: flex; align-items: center; background: #10131f url("./scene/cat-rain.jpg") center / cover; color: #fff; }
 .welcome video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.welcome::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(16 12 24 / 0.72), rgb(16 12 24 / 0.5) 45%, rgb(16 12 24 / 0.15)); }
+.welcome::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(16 12 24 / 0.72), rgb(16 12 24 / 0.5) 45%, rgb(16 12 24 / 0.15) 80%, rgb(16 12 24 / 0.7)); }
 .welcome .wrap { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 40px 72px; padding-block: 48px; }
 /* Up in the sky, so the words stay clear of the cat. */
 .pitch { flex: 1 1 380px; align-self: flex-start; min-width: 0; }
@@ -221,6 +221,10 @@ textarea { height: auto; padding-block: 12px; line-height: 1.5; resize: vertical
 .legal a[href^="tel:"] { white-space: nowrap; }
 .foot { margin-top: auto; background: var(--mist); }
 .foot .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 18px; font-size: 15px; font-weight: 600; }
+/* The scene runs on behind the links. */
+.welcome { padding-bottom: 60px; }
+.welcome + .foot { position: relative; z-index: 1; height: 60px; margin-top: -60px; background: none; color: #fff; }
+.welcome + .foot :focus-visible { outline-color: #fff; }
 
 /* Account */
 .account { display: flex; flex-direction: column; gap: 32px; max-width: 640px; padding-block: 28px 56px; }
