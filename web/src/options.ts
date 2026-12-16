@@ -20,9 +20,11 @@ export const HOBBIES = [
 ];
 export const TITLES: Record<Kind, string[]> = {
   games: [
-    "Stardew Valley", "Hades", "Catan", "Baldur's Gate 3", "Mario Kart", "Overcooked", "Apex Legends", "D&D", "Animal Crossing",
-    "Balatro", "Celeste", "Elden Ring", "Final Fantasy XIV", "Fortnite", "It Takes Two", "League of Legends", "Minecraft",
-    "Rocket League", "The Sims 4", "Ticket to Ride", "Valorant", "Wingspan", "Zelda",
+    // The first ones show before anyone types, so they're a bit of everything.
+    "Stardew Valley", "Catan", "Basketball", "Mario Kart", "D&D", "Pickleball", "Hades", "Chess", "Baldur's Gate 3", "Overcooked",
+    "Apex Legends", "Animal Crossing", "Balatro", "Bowling", "Celeste", "Darts", "Disc golf", "Elden Ring", "Final Fantasy XIV",
+    "Football", "Fortnite", "Golf", "It Takes Two", "League of Legends", "Minecraft", "Poker", "Pool", "Rocket League", "Soccer",
+    "Softball", "Tennis", "The Sims 4", "Ticket to Ride", "Trivia", "Valorant", "Volleyball", "Wingspan", "Zelda",
   ],
   movies: [
     "Spirited Away", "Arrival", "Knives Out", "Dune", "Parasite", "The Princess Bride", "Paddington 2", "Ratatouille", "Clueless",

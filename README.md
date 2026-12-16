@@ -1,6 +1,6 @@
 # Charmed
 
-A dating site for people who play games. No swiping: you find people by what they play, look at their
+A dating site where you meet people who love the games you love: video games, board games, sports and more. No swiping: you find people by what they play, look at their
 profile, and say hi. This is the third version, rebuilt to run on one small server.
 
 | Part | Made with |

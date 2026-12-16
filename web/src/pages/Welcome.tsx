@@ -11,7 +11,7 @@ export function Welcome({ mode: asked }: { mode: "signup" | "login" }) {
   const [forgot, setForgot] = useState(false);
   return (
     <main className="welcome">
-      <title>{mode === "signup" ? "Charmed: dating for people who play games" : "Log in | Charmed"}</title>
+      <title>{mode === "signup" ? "Charmed: find your player two" : "Log in | Charmed"}</title>
       <Scene />
       <div className="wrap">
         <div className="pitch">
