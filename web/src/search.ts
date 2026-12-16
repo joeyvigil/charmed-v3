@@ -2,7 +2,7 @@ import type { Me } from "./api";
 
 /*
  * The filters live in the page's address, so going back, reloading or bookmarking keeps them:
- * q, show (genders with commas, or "any"), within, on, for, min, max and any number of game.
+ * q, show (genders with commas, or "any"), within, on, messages, for, min, max and any number of game.
  */
 
 /** Who to show until you pick something: the people you said you're interested in. */
@@ -25,6 +25,7 @@ export function apiQuery(filters: URLSearchParams, me: Me) {
   if (show !== "any") for (const gender of show.split(",")) add("gender", gender);
   if (me.city) add("miles", filters.get("within"));
   add("platform", filters.get("on"));
+  add("messages", filters.get("messages"));
   add("goal", filters.get("for"));
   add("youngest", age(filters.get("min")));
   add("oldest", age(filters.get("max")));
@@ -34,7 +35,7 @@ export function apiQuery(filters: URLSearchParams, me: Me) {
 
 /** Counts what's behind the Filters button. The text box is always in view. */
 export function filterCount(filters: URLSearchParams, me: Me) {
-  const set = ["within", "on", "for"].filter((k) => filters.get(k)).length;
+  const set = ["within", "on", "messages", "for"].filter((k) => filters.get(k)).length;
   const ages = age(filters.get("min")) || age(filters.get("max")) ? 1 : 0;
   return set + ages + (showOf(filters, me) === "any" ? 0 : 1) + filters.getAll("game").length;
 }

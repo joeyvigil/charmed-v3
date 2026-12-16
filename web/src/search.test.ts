@@ -13,8 +13,8 @@ test("starts with the people you're interested in", () => {
 });
 
 test("passes on every filter", () => {
-  expect(query("show=any&q=+hiking+&within=100&on=PC&for=Dating&min=25&max=40&game=D%26D&game=Hades")).toBe(
-    "q=hiking&miles=100&platform=PC&goal=Dating&youngest=25&oldest=40&game=D%26D&game=Hades",
+  expect(query("show=any&q=+hiking+&within=100&on=PC&messages=none&for=Dating&min=25&max=40&game=D%26D&game=Hades")).toBe(
+    "q=hiking&miles=100&platform=PC&messages=none&goal=Dating&youngest=25&oldest=40&game=D%26D&game=Hades",
   );
 });
 

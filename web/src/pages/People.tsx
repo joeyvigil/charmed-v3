@@ -57,6 +57,14 @@ export function People() {
                   {PLATFORMS.map((p) => <option key={p}>{p}</option>)}
                 </select>
               </label>
+              <label>Messages
+                <select value={value("messages")} onChange={(e) => set("messages", e.target.value)}>
+                  <option value="">All</option>
+                  <option value="none">No messages</option>
+                  <option value="inbox">Inbox</option>
+                  <option value="requests">Requests</option>
+                </select>
+              </label>
               <div className="ages">Age
                 <Typed inputMode="numeric" maxLength={2} aria-label="Youngest age" placeholder="18" value={value("min")} onType={(v) => set("min", v)} />
                 to

@@ -2388,3 +2388,74 @@ async fn every_visitor_to_the_demo_gets_their_own_copy(db: PgPool) {
     assert_eq!(site.get("/me", &two).await.status, StatusCode::OK);
     enter().await;
 }
+
+#[sqlx::test]
+async fn searching_by_messages(db: PgPool) {
+    let site = Site::new(db);
+    let sam = add(&site, "Sam", "Austin, TX", json!({})).await;
+    let sam_id = id_of(&site, &sam).await;
+    let mut ids = std::collections::HashMap::new();
+    let mut cookies = std::collections::HashMap::new();
+    for name in [
+        "Stranger", "Waiting", "Talking", "Asking", "Declined", "Refused", "Blocked",
+    ] {
+        let cookie = add(&site, name, "Austin, TX", json!({})).await;
+        ids.insert(name, id_of(&site, &cookie).await);
+        cookies.insert(name, cookie);
+    }
+    for name in ["Waiting", "Refused", "Blocked"] {
+        say(&site, &sam, &ids[name], "Hi").await;
+    }
+    for name in ["Talking", "Asking", "Declined"] {
+        say(&site, &cookies[name], &sam_id, "Hi").await;
+    }
+    say(&site, &sam, &ids["Talking"], "Hi yourself").await;
+    act(
+        &site,
+        &sam,
+        &format!("/messages/{}/decline", ids["Declined"]),
+    )
+    .await;
+    act(
+        &site,
+        &cookies["Refused"],
+        &format!("/messages/{sam_id}/decline"),
+    )
+    .await;
+    act(&site, &sam, &format!("/people/{}/block", ids["Blocked"])).await;
+
+    let found = async |query: &str| {
+        let body = site.get(&format!("/people?{query}"), &sam).await.body;
+        let mut names: Vec<String> = body["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().into())
+            .collect();
+        assert_eq!(body["total"], names.len());
+        names.sort();
+        names
+    };
+    assert_eq!(found("messages=none").await, ["Stranger"]);
+    assert_eq!(found("messages=requests").await, ["Asking"]);
+    assert_eq!(
+        found("messages=inbox").await,
+        ["Refused", "Talking", "Waiting"]
+    );
+    assert_eq!(found("messages=inbox&q=talking").await, ["Talking"]);
+    assert_eq!(found("").await.len(), 6);
+
+    // The same people as on the Messages page.
+    let list = site.get("/messages", &sam).await.body;
+    for (request, query) in [(true, "messages=requests"), (false, "messages=inbox")] {
+        let mut names: Vec<&str> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["request"] == request)
+            .map(|c| c["name"].as_str().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(found(query).await, names);
+    }
+}

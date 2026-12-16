@@ -280,6 +280,16 @@ async fn find(app: &App, me: Uuid, id: Uuid) -> Result<Profile> {
         .ok_or(Error::NotFound)
 }
 
+/// Where someone is on your Messages page.
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Messages {
+    Inbox,
+    Requests,
+    /// Nobody has written yet. Not someone whose request you declined: that can't be picked up again.
+    None,
+}
+
 /// Everything is optional, and people have to match all of it.
 #[derive(Deserialize)]
 pub struct Search {
@@ -297,6 +307,7 @@ pub struct Search {
     /// All of these.
     #[serde(default)]
     game: Vec<String>,
+    messages: Option<Messages>,
     /// How many people to skip.
     #[serde(default)]
     from: u32,
@@ -426,6 +437,28 @@ fn push_matches(sql: &mut QueryBuilder<Postgres>, asked: &Asked) {
             .push_bind(asked.games.clone())
             .push("::text[]) g) ");
     }
+    if let Some(messages) = search.messages {
+        sql.push(match messages {
+            Messages::None => "and p.user_id not in ",
+            _ => "and p.user_id in ",
+        })
+        .push("(select case when a = ")
+        .push_bind(me)
+        .push(" then b else a end from conversations where ")
+        .push_bind(me)
+        .push(" in (a, b) ");
+        match messages {
+            Messages::Inbox => sql
+                .push("and (started_by = ")
+                .push_bind(me)
+                .push(" or replied_at is not null)) "),
+            Messages::Requests => sql
+                .push("and started_by <> ")
+                .push_bind(me)
+                .push(" and replied_at is null and declined_at is null) "),
+            Messages::None => sql.push(") "),
+        };
+    }
     // One plain `like` a word: Postgres's trigram index can find the profiles holding it. `|| ''` hides that index.
     for pattern in &asked.patterns {
         sql.push(if asked.common_words {
@@ -488,6 +521,11 @@ pub async fn search(
     let common_words =
         !patterns.is_empty() && about_how_many(&app, &patterns).await? > FEW_HOLD_WORDS;
     let fetch_by_words = !patterns.is_empty() && !common_words;
+    // The same goes for the few people you have messages with.
+    let fetch_first = fetch_by_words
+        || search
+            .messages
+            .is_some_and(|messages| messages != Messages::None);
     let asked = Asked {
         me,
         demo: app.config.demo,
@@ -505,13 +543,13 @@ pub async fn search(
     push_matches(&mut find, &asked);
     match asked.here {
         // Walks the index outward from here, and stops once it has a page. "+ 0" hides the index, so Postgres
-        // fetches the profiles holding the words instead.
+        // fetches the few profiles that can match instead.
         Some((lat, lon)) => {
             find.push("order by (p.place <-> place_point(")
                 .push_bind(lat)
                 .push(", ")
                 .push_bind(lon)
-                .push(if fetch_by_words { ")) + 0" } else { "))" })
+                .push(if fetch_first { ")) + 0" } else { "))" })
                 .push(", p.joined desc, p.user_id ");
         }
         // Without a city of your own there are no distances: the newest members first.
