@@ -13,8 +13,8 @@ test("starts with the people you're interested in", () => {
 });
 
 test("passes on every filter", () => {
-  expect(query("show=any&q=+hiking+&within=100&on=PC&messages=none&for=Dating&min=25&max=40&game=D%26D&game=Hades")).toBe(
-    "q=hiking&miles=100&platform=PC&messages=none&goal=Dating&youngest=25&oldest=40&game=D%26D&game=Hades",
+  expect(query("show=any&q=+hiking+&within=100&on=PC&messages=none&for=Dating&min=25&max=40&shelf=games%3AD%26D&shelf=sports%3ATennis")).toBe(
+    "q=hiking&miles=100&platform=PC&messages=none&goal=Dating&youngest=25&oldest=40&shelf=games%3AD%26D&shelf=sports%3ATennis",
   );
 });
 
@@ -27,7 +27,7 @@ test("counts the filters", () => {
   const count = (address: string) => filterCount(new URLSearchParams(address), me);
   expect(count("q=x&show=any")).toBe(0);
   expect(count("")).toBe(1);
-  expect(count("show=any&min=20&max=30&within=25&game=a&game=b")).toBe(4);
+  expect(count("show=any&min=20&max=30&within=25&shelf=games:a&shelf=books:b")).toBe(4);
 });
 
 test("rounds distances", () => {

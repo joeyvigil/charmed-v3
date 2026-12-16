@@ -72,7 +72,7 @@ cross join lateral (
         group by kind) k) t
 where p.user_id = m.id;
 
-update profiles set words = profile_words(user_id), games = profile_games(user_id);
+update profiles set words = profile_words(user_id);
 
 insert into photos (id, user_id, position)
 select gen_random_uuid(), m.id, i from m, generate_series(1, 1 + floor(random() * 6 + 0 * m.n)::int) i;

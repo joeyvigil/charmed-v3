@@ -110,8 +110,8 @@ for key, said in TALKS if DEMO else []:
                f"('{talk}', least({me}, {them}), greatest({me}, {them}), {member(said[0][1])}, {at(said[0][0])}, {at(said[-1][0])}, {at(replied) if replied else 'null'});")
     for ago, who, body in said:
         sql.append(f"insert into messages (conversation, sender, body, created_at) values ('{talk}', {member(who)}, {q(body)}, {at(ago)});")
-# What search looks for words and games in, as the API keeps them when a profile is saved.
-sql.append("update profiles set words = profile_words(user_id), games = profile_games(user_id);")
+# What search looks for words in, as the API keeps them when a profile is saved.
+sql.append("update profiles set words = profile_words(user_id);")
 sql.append("commit;")
 if DEMO:
     (DEMO / "photos").mkdir(parents=True, exist_ok=True)

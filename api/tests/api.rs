@@ -848,11 +848,16 @@ async fn searching(db: PgPool) {
         ("platform=Switch", vec!["Far"]),
         ("goal=Dating", vec!["Near", "Mid", "Far"]),
         ("goal=Friends", vec!["Mid", "Far"]),
-        ("game=Hades", vec!["Near", "Far"]),
-        ("game=Hades&game=Catan", vec!["Near"]),
-        ("game=Hades&game=HADES", vec!["Near", "Far"]),
-        ("game=tennis", vec!["Mid"]),
-        ("game=baking", vec![]),
+        ("shelf=games:Hades", vec!["Near", "Far"]),
+        ("shelf=games:Hades&shelf=games:Catan", vec!["Near"]),
+        ("shelf=games:Hades&shelf=games:HADES", vec!["Near", "Far"]),
+        ("shelf=sports:tennis&shelf=hobbies:Baking", vec!["Mid"]),
+        ("shelf=games:Tennis", vec![]),
+        ("shelf=games:Pok%C3%A9mon+Go", vec!["Far"]),
+        ("shelf=games:Pok%C3%A9mon", vec![]),
+        ("shelf=books:Piranesi&q=hades", vec!["Near", "Far"]),
+        ("shelf=movies:Piranesi", vec![]),
+        ("shelf=games:%25", vec![]),
         ("q=near", vec!["Near"]),
         ("q=seattle", vec!["Far"]),
         ("q=pokemon", vec!["Far"]),
@@ -877,6 +882,8 @@ async fn searching(db: PgPool) {
         assert_eq!(found, names, "{query}");
     }
     assert_eq!(site.get("/people?from=2", &sam).await.body["total"], 3);
+    let unknown = site.get("/people?shelf=secrets:x", &sam).await;
+    assert_eq!(unknown.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         site.get("/places?q=richardso", &sam).await.body[0],
         "Richardson, TX"

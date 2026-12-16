@@ -2,7 +2,8 @@ import type { Me } from "./api";
 
 /*
  * The filters live in the page's address, so going back, reloading or bookmarking keeps them:
- * q, show (genders with commas, or "any"), within, on, messages, for, min, max and any number of game.
+ * q, show (genders with commas, or "any"), within, on, messages, for, min, max and any number of
+ * shelf, such as "movies:Dune".
  */
 
 /** Who to show until you pick something: the people you said you're interested in. */
@@ -29,7 +30,7 @@ export function apiQuery(filters: URLSearchParams, me: Me) {
   add("goal", filters.get("for"));
   add("youngest", age(filters.get("min")));
   add("oldest", age(filters.get("max")));
-  for (const game of filters.getAll("game")) add("game", game);
+  for (const item of filters.getAll("shelf")) add("shelf", item);
   return api.toString();
 }
 
@@ -37,7 +38,7 @@ export function apiQuery(filters: URLSearchParams, me: Me) {
 export function filterCount(filters: URLSearchParams, me: Me) {
   const set = ["within", "on", "messages", "for"].filter((k) => filters.get(k)).length;
   const ages = age(filters.get("min")) || age(filters.get("max")) ? 1 : 0;
-  return set + ages + (showOf(filters, me) === "any" ? 0 : 1) + filters.getAll("game").length;
+  return set + ages + (showOf(filters, me) === "any" ? 0 : 1) + filters.getAll("shelf").length;
 }
 
 /** Cities are big, so exact miles would promise too much. */

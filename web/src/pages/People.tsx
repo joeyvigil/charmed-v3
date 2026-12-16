@@ -1,8 +1,8 @@
 import { type InputHTMLAttributes, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
-import { ApiError, get, type Me, messageOf, type Profile, photoUrl } from "../api";
-import { GENDER_NAMES, GENDERS, GOALS, PLATFORMS, TITLES } from "../options";
-import { goalText, list, shortText, themeOf } from "../profile";
+import { ApiError, get, type Kind, type Me, messageOf, type Profile, photoUrl } from "../api";
+import { GENDER_NAMES, GENDERS, GOALS, OF_A_KIND, PLATFORMS, TITLES } from "../options";
+import { goalText, KINDS, list, shortText, themeOf } from "../profile";
 import { apiQuery, distanceText, filterCount, peopleCount, showOf, UP_TO, usualShow } from "../search";
 import { useMe, useSession } from "../session";
 
@@ -21,11 +21,6 @@ export function People() {
 
   const show = showOf(filters, me);
   const usual = usualShow(me);
-  const picked = filters.getAll("game");
-  // The games and sports you play yourself, or well-known ones until you've filled your shelf.
-  const mine = [...me.shelf.games, ...me.shelf.sports];
-  const games = [...new Set([...(mine.length ? mine : [...TITLES.games.slice(0, 4), ...TITLES.sports.slice(0, 2)]), ...picked])];
-
   return (
     <main className="people">
       <title>People | Charmed</title>
@@ -80,16 +75,7 @@ export function People() {
                 <button type="button" key={g} className="chip" aria-pressed={value("for") === g} onClick={() => set("for", g)}>{g || "Anything"}</button>
               ))}
             </div>
-            <div className="chips" role="group" aria-label="Plays">
-              <b>Plays</b>
-              {games.map((g) => {
-                const on = picked.includes(g);
-                return (
-                  <button type="button" key={g} className="chip" aria-pressed={on}
-                    onClick={() => change((next) => { next.delete("game"); for (const x of on ? picked.filter((p) => p !== g) : [...picked, g]) next.append("game", x); })}>{g}</button>
-                );
-              })}
-            </div>
+            <Loves me={me} picked={filters.getAll("shelf")} onPick={(items) => change((next) => { next.delete("shelf"); for (const item of items) next.append("shelf", item); })} />
           </div>
         </div>
       </section>
@@ -110,6 +96,30 @@ export function People() {
         {found && found.people.length >= UP_TO && <p className="hint">That's the nearest {UP_TO.toLocaleString("en-US")} people. Add a filter to see others.</p>}
       </div>
     </main>
+  );
+}
+
+/** Finds people by what's on their shelf: what's on yours of the kind you choose, or suggestions if there's nothing. */
+function Loves({ me, picked, onPick }: { me: Me; picked: string[]; onPick: (items: string[]) => void }) {
+  const [kind, setKind] = useState<Kind>("games");
+  const mine = me.shelf[kind].length ? me.shelf[kind] : TITLES[kind].slice(0, OF_A_KIND);
+  // What's picked stays in view, whichever kind is chosen.
+  const items = [...new Set([...picked, ...mine.map((title) => `${kind}:${title}`)])];
+  return (
+    <div className="chips" role="group" aria-label="Loves">
+      <label className="kind">Loves
+        <select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+          {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+        </select>
+      </label>
+      {items.map((item) => {
+        const on = picked.includes(item);
+        return (
+          <button type="button" key={item} className="chip" aria-pressed={on}
+            onClick={() => onPick(on ? picked.filter((p) => p !== item) : [...picked, item])}>{item.slice(item.indexOf(":") + 1)}</button>
+        );
+      })}
+    </div>
   );
 }
 

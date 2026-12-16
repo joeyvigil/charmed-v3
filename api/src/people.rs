@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 use axum::{
     Json,
@@ -136,6 +136,7 @@ pub struct Edit {
 /// Of each kind, and of all kinds together.
 const OF_A_KIND: usize = 5;
 const ON_SHELF: usize = 20;
+const KINDS: &[&str] = &["games", "movies", "shows", "books", "hobbies", "sports"];
 const GENDERS: &[&str] = &["Woman", "Man", "Nonbinary"];
 const GOALS: &[&str] = &["Dating", "Friends", "Someone to play with"];
 const PLATFORMS: &[&str] = &["PC", "Switch", "PlayStation", "Xbox", "Mobile", "Tabletop"];
@@ -221,8 +222,8 @@ pub async fn save(
     .bind(Jsonb(shelf))
     .execute(&mut *tx)
     .await?;
-    // What search looks for words and games in.
-    sqlx::query("update profiles set words = profile_words($1), games = profile_games($1) where user_id = $1")
+    // What search looks for words in.
+    sqlx::query("update profiles set words = profile_words($1) where user_id = $1")
         .bind(me)
         .execute(&mut *tx)
         .await?;
@@ -314,9 +315,9 @@ pub struct Search {
     oldest: Option<i32>,
     platform: Option<String>,
     goal: Option<String>,
-    /// All of these.
+    /// All of these on their shelf, each with its kind: "movies:Dune".
     #[serde(default)]
-    game: Vec<String>,
+    shelf: Vec<String>,
     messages: Option<Messages>,
     /// How many people to skip.
     #[serde(default)]
@@ -351,8 +352,9 @@ struct Asked<'a> {
     /// Where the one searching lives, if their profile says.
     here: Option<(f64, f64)>,
     search: &'a Search,
-    games: Vec<String>,
-    /// The words as `like` patterns.
+    /// What has to be on their shelf, as JSON like `profiles.shelf`.
+    shelf: Option<String>,
+    /// The words, and the titles above, as `like` patterns.
     patterns: Vec<String>,
     /// So many profiles hold the words that finding them all through the word index is slower than reading people
     /// until there are enough.
@@ -442,11 +444,6 @@ fn push_matches(sql: &mut QueryBuilder<Postgres>, asked: &Asked) {
             .push_bind(goal.clone())
             .push(" = any(p.looking_for) ");
     }
-    if !asked.games.is_empty() {
-        sql.push("and p.games @> array(select lower(g) from unnest(")
-            .push_bind(asked.games.clone())
-            .push("::text[]) g) ");
-    }
     if let Some(messages) = search.messages {
         sql.push(match messages {
             Messages::None => "and p.user_id not in ",
@@ -469,15 +466,30 @@ fn push_matches(sql: &mut QueryBuilder<Postgres>, asked: &Asked) {
             Messages::None => sql.push(") "),
         };
     }
-    // One plain `like` a word: Postgres's trigram index can find the profiles holding it. `|| ''` hides that index.
-    for pattern in &asked.patterns {
+    // One plain `like` a word: Postgres's trigram index can find the profiles holding it. When many hold them, a `case`
+    // hides that index. It also makes Postgres expect half of everyone: left to its own guesses it expected nobody to
+    // hold two popular words, and then read every profile instead of walking outward until a page was full.
+    if !asked.patterns.is_empty() {
         sql.push(if asked.common_words {
-            "and (p.words || '') like "
+            "and case when true "
         } else {
-            "and p.words like "
-        })
-        .push_bind(pattern.clone())
-        .push(" ");
+            ""
+        });
+        for pattern in &asked.patterns {
+            sql.push("and p.words like ")
+                .push_bind(pattern.clone())
+                .push(" ");
+        }
+        if let Some(shelf) = &asked.shelf {
+            sql.push("and lower(p.shelf::text)::jsonb @> lower(")
+                .push_bind(shelf.clone())
+                .push(")::jsonb ");
+        }
+        sql.push(if asked.common_words {
+            "then true else false end "
+        } else {
+            ""
+        });
     }
 }
 
@@ -507,7 +519,19 @@ pub async fn search(
         return Err(Error::invalid("Add a filter to see other people."));
     }
     let q = search.q.replace('’', "'");
-    let words: Vec<String> = q.split_whitespace().take(10).map(String::from).collect();
+    let mut words: Vec<String> = q.split_whitespace().take(10).map(String::from).collect();
+    // Titles are in `profiles.words` too, so they're looked for like words, which is fast. That also finds "Dune" the
+    // book when asked for the movie, and "Catan" in "Catan Junior", so the shelf itself is checked after.
+    let mut kinds = BTreeMap::<&str, Vec<&str>>::new();
+    for item in search.shelf.iter().take(ON_SHELF) {
+        let (kind, title) = item
+            .split_once(':')
+            .filter(|(kind, _)| KINDS.contains(kind))
+            .ok_or_else(not_listed)?;
+        kinds.entry(kind).or_default().push(title);
+        words.push(title.into());
+    }
+    let shelf = (!kinds.is_empty()).then(|| serde_json::json!(kinds).to_string());
     let here: Option<(Option<f64>, Option<f64>)> =
         sqlx::query_as("select lat, lon from profiles where user_id = $1")
             .bind(me)
@@ -544,7 +568,7 @@ pub async fn search(
             _ => None,
         },
         search: &search,
-        games: search.game.iter().take(10).cloned().collect(),
+        shelf,
         patterns,
         common_words,
     };

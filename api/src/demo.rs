@@ -47,9 +47,9 @@ pub async fn enter(app: &App, jar: CookieJar, password: String) -> Result<(Cooki
     .await?;
     sqlx::query(
         "insert into profiles (user_id, name, birthdate, gender, interested_in, looking_for, city, lat, lon, bio,
-                               platforms, pets, kids, drinking, theme, shelf, words, games)
+                               platforms, pets, kids, drinking, theme, shelf, words)
          select $2, name, birthdate, gender, interested_in, looking_for, city, lat, lon, bio,
-                platforms, pets, kids, drinking, theme, shelf, words, games
+                platforms, pets, kids, drinking, theme, shelf, words
          from profiles where user_id = $1",
     )
     .bind(template)

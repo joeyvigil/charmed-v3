@@ -112,7 +112,7 @@ fn search_query() -> String {
         40..60 => format!("miles={}", [25, 50, 100][fastrand::usize(0..3)]),
         60..75 => "gender=Woman&youngest=25&oldest=35".into(),
         75..85 => format!("q={}", WORDS[fastrand::usize(0..WORDS.len())]),
-        85..95 => format!("game={}", encode(GAMES[fastrand::usize(0..GAMES.len())])),
+        85..95 => format!("shelf=games:{}", encode(GAMES[fastrand::usize(0..GAMES.len())])),
         _ => "from=24".into(),
     }
 }
