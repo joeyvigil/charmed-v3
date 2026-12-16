@@ -13,6 +13,7 @@ import { People } from "./pages/People";
 import { Verify } from "./pages/Verify";
 import { Welcome } from "./pages/Welcome";
 import { useSession } from "./session";
+import { LEGAL } from "./site";
 
 export function App() {
   const { me } = useSession();
@@ -88,6 +89,7 @@ function Layout() {
             <Link to="/safety">Safety</Link>
             <Link to="/terms">Terms</Link>
             <Link to="/privacy">Privacy</Link>
+            <a href={`mailto:${LEGAL.contact}`}>Contact</a>
           </div>
         </footer>
       )}
