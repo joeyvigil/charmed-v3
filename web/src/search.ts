@@ -47,6 +47,9 @@ export function distanceText(miles: number | null) {
   return `${(Math.round(miles / step) * step).toLocaleString("en-US")} miles`;
 }
 
+/** A search shows this many people at most. The API refuses to go further (`UP_TO` in people.rs). */
+export const UP_TO = 1000;
+
 /** How many people a search found. The API counts only up to 101: counting everyone takes as long as finding them all. */
 export function peopleCount(total: number) {
   if (total > 100) return "100+ people";

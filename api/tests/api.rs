@@ -933,6 +933,13 @@ async fn searching(db: PgPool) {
         "Boston is nearer than Seattle"
     );
 
+    // Going on past 100 keeps saying there are more until there aren't: 154 people here.
+    for (from, total, sent) in [(96, 121, 24), (120, 145, 24), (144, 154, 10)] {
+        let page = site.get(&format!("/people?from={from}"), &sam).await.body;
+        let people = page["people"].as_array().unwrap().len();
+        assert_eq!((page["total"].as_i64(), people), (Some(total), sent));
+    }
+
     // Words that very many people have are looked for another way (`FEW_HOLD_WORDS`), and find the same people.
     sqlx::raw_sql(
         "insert into users (email, password_hash, email_verified_at)
@@ -956,6 +963,12 @@ async fn searching(db: PgPool) {
     let crowd = site.get("/people?q=Zorp", &sam).await.body;
     assert_eq!(crowd["total"], 101);
     assert_eq!(names(&crowd)[..3], ["Near", "Mid", "Crowd"]);
+    // Up to about 1,000 people, and no further.
+    let last = site.get("/people?from=984", &sam).await.body;
+    assert_eq!(last["total"], 1008);
+    assert_eq!(last["people"].as_array().unwrap().len(), 24);
+    let further = site.get("/people?from=1008", &sam).await;
+    assert_eq!(further.status, StatusCode::UNPROCESSABLE_ENTITY);
     let exact = site.get("/people?q=100%25+zorp", &sam).await.body;
     assert_eq!(names(&exact)[..2], ["Crowd", "Crowd"], "% is only a %");
 }

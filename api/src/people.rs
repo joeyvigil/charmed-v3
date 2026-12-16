@@ -304,7 +304,7 @@ pub struct Search {
 
 #[derive(Serialize)]
 pub struct Found {
-    /// How many people match, not only the ones sent now, counted up to `COUNT_UP_TO`.
+    /// How many people match, counted up to `COUNT_UP_TO`. Always more than have been sent so far if there are more.
     total: i64,
     people: Vec<Profile>,
 }
@@ -312,6 +312,12 @@ pub struct Found {
 /// Counting everyone who matches takes as long as finding them all. Past this the website shows "100+": counting to
 /// 1,000 was 40% of the database's work at 100,000 members.
 const COUNT_UP_TO: i64 = 101;
+
+const PAGE: u32 = 24;
+
+/// Nobody looks through more people than this, and skipping many is slow: at 100,000 members, 1,000 took 20 ms and
+/// 50,000 a second. The website has the same number.
+const UP_TO: u32 = 1000;
 
 /// Up to about how many profiles holding a search's words are fetched and sorted by distance, rather than walking
 /// outward until enough turn up. Walking wins when they're common; fetching when they're rare or far away.
@@ -454,6 +460,9 @@ pub async fn search(
     // Far more than anyone looks through by hand, but slows down copying everyone's profile.
     app.limits
         .check(format!("search:{me}"), 120, Duration::from_secs(60))?;
+    if search.from >= UP_TO {
+        return Err(Error::invalid("Add a filter to see other people."));
+    }
     let q = search.q.replace('’', "'");
     let words: Vec<String> = q.split_whitespace().take(10).map(String::from).collect();
     let here: Option<(Option<f64>, Option<f64>)> =
@@ -510,13 +519,17 @@ pub async fn search(
             find.push("order by p.joined desc, p.user_id ");
         }
     }
-    find.push("limit 24 offset ")
+    // One more than a page, to know whether there are more.
+    find.push(format!("limit {} offset ", PAGE + 1))
         .push_bind(i64::from(search.from));
-    let people: Vec<Profile> = find.build_query_as().fetch_all(&app.db).await?;
+    let mut people: Vec<Profile> = find.build_query_as().fetch_all(&app.db).await?;
 
-    // A page that isn't full is the last one, so everyone has been counted.
-    let total: i64 = if people.len() < 24 {
+    let seen = i64::from(search.from) + people.len() as i64;
+    people.truncate(PAGE as usize);
+    let total = if search.from + PAGE >= UP_TO {
         i64::from(search.from) + people.len() as i64
+    } else if people.len() < PAGE as usize || seen >= COUNT_UP_TO {
+        seen
     } else {
         let mut count = QueryBuilder::<Postgres>::new("select count(*) from (select 1 ");
         push_matches(&mut count, &asked);

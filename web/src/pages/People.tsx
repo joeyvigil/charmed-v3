@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigationType, useSearchParams } from "react-rou
 import { ApiError, get, type Me, messageOf, type Profile, photoUrl } from "../api";
 import { GENDER_NAMES, GENDERS, GOALS, PLATFORMS, TITLES } from "../options";
 import { goalText, list, playText, themeOf } from "../profile";
-import { apiQuery, distanceText, filterCount, peopleCount, showOf, usualShow } from "../search";
+import { apiQuery, distanceText, filterCount, peopleCount, showOf, UP_TO, usualShow } from "../search";
 import { useMe, useSession } from "../session";
 
 export function People() {
@@ -98,6 +98,7 @@ export function People() {
         ) : <p>Nobody else is here yet.</p>)}
         <ul>{found?.people.map((p) => <Card key={p.id} p={p} me={me} />)}</ul>
         {found && found.people.length < found.total && <button type="button" className="secondary" disabled={busy} onClick={more}>Show more</button>}
+        {found && found.people.length >= UP_TO && <p className="hint">That's the nearest {UP_TO.toLocaleString("en-US")} people. Add a filter to see others.</p>}
       </div>
     </main>
   );
