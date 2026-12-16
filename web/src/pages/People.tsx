@@ -2,7 +2,7 @@ import { type InputHTMLAttributes, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
 import { ApiError, get, type Me, messageOf, type Profile, photoUrl } from "../api";
 import { GENDER_NAMES, GENDERS, GOALS, PLATFORMS, TITLES } from "../options";
-import { goalText, list, playText, themeOf } from "../profile";
+import { goalText, list, shortText, themeOf } from "../profile";
 import { apiQuery, distanceText, filterCount, peopleCount, showOf, UP_TO, usualShow } from "../search";
 import { useMe, useSession } from "../session";
 
@@ -22,8 +22,9 @@ export function People() {
   const show = showOf(filters, me);
   const usual = usualShow(me);
   const picked = filters.getAll("game");
-  // The games you play yourself, or well-known ones until you've filled your shelf.
-  const games = [...new Set([...(me.shelf.games.length ? me.shelf.games : TITLES.games.slice(0, 6)), ...picked])];
+  // The games and sports you play yourself, or well-known ones until you've filled your shelf.
+  const mine = [...me.shelf.games, ...me.shelf.sports];
+  const games = [...new Set([...(mine.length ? mine : [...TITLES.games.slice(0, 4), ...TITLES.sports.slice(0, 2)]), ...picked])];
 
   return (
     <main className="people">
@@ -32,7 +33,7 @@ export function People() {
         <div className="wrap">
           <h1>Find your player two</h1>
           <div className="bar">
-            <Typed type="search" aria-label="Search by name, place, game or hobby" placeholder="Name, place, game or hobby" maxLength={100}
+            <Typed type="search" aria-label="Search by name, place, game, sport or hobby" placeholder="Name, place, game or hobby" maxLength={100}
               value={value("q")} onType={(q) => set("q", q)} />
             <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{active ? `Filters (${active})` : "Filters"}</button>
             <div className={open ? "filters open" : "filters"}>
@@ -123,7 +124,7 @@ function Card({ p, me }: { p: Profile; me: Me }) {
         <b>{p.name}, {p.age}</b>
         <span className="soft">{[p.city, distanceText(p.miles).replace("miles", "mi")].filter(Boolean).join(", ")}</span>
         <span className="goal">{goalText(p)}</span>
-        <span>{playText(p, me)}</span>
+        <span>{shortText(p, me)}</span>
       </Link>
     </li>
   );

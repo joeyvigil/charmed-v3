@@ -1,5 +1,5 @@
 import type { Look } from "./look";
-export type Kind = "games" | "movies" | "shows" | "books";
+export type Kind = "games" | "movies" | "shows" | "books" | "hobbies" | "sports";
 
 export type Profile = {
   id: string;
@@ -12,7 +12,6 @@ export type Profile = {
   bio: string;
   looking_for: string[];
   platforms: string[];
-  hobbies: string[];
   pets: string | null;
   kids: string | null;
   drinking: string | null;

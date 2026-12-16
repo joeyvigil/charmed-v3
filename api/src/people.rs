@@ -24,6 +24,8 @@ struct Shelf {
     movies: Vec<String>,
     shows: Vec<String>,
     books: Vec<String>,
+    hobbies: Vec<String>,
+    sports: Vec<String>,
 }
 
 /// What members see of each other: an age, never a birthdate, and no email.
@@ -39,7 +41,6 @@ pub struct Profile {
     bio: String,
     looking_for: Vec<String>,
     platforms: Vec<String>,
-    hobbies: Vec<String>,
     pets: Option<String>,
     kids: Option<String>,
     drinking: Option<String>,
@@ -69,7 +70,7 @@ pub struct Me {
 macro_rules! columns {
     () => {
         "p.user_id as id, p.name, date_part('year', age(p.birthdate))::int as age, p.gender, p.city,
-         round(d.miles)::int as miles, p.bio, p.looking_for, p.platforms, p.hobbies, p.pets, p.kids, p.drinking,
+         round(d.miles)::int as miles, p.bio, p.looking_for, p.platforms, p.pets, p.kids, p.drinking,
          p.theme, p.interested_in,
          array(select id from photos where user_id = p.user_id order by position, id) as photos,
          p.shelf"
@@ -124,7 +125,6 @@ pub struct Edit {
     city: String,
     bio: String,
     platforms: Vec<String>,
-    hobbies: Vec<String>,
     pets: Option<String>,
     kids: Option<String>,
     drinking: Option<String>,
@@ -133,6 +133,9 @@ pub struct Edit {
 }
 
 // The website has the same lists in web/src/options.ts.
+/// Of each kind, and of all kinds together.
+const OF_A_KIND: usize = 5;
+const ON_SHELF: usize = 20;
 const GENDERS: &[&str] = &["Woman", "Man", "Nonbinary"];
 const GOALS: &[&str] = &["Dating", "Friends", "Someone to play with"];
 const PLATFORMS: &[&str] = &["PC", "Switch", "PlayStation", "Xbox", "Mobile", "Tabletop"];
@@ -173,19 +176,31 @@ pub async fn save(
         return Err(Error::invalid("Pick what you're looking for."));
     }
     let bio = text::paragraphs("bio", &edit.bio, 1000)?;
-    let hobbies = titles("hobbies", "hobby", edit.hobbies, 10, 24)?;
     let shelf = Shelf {
-        games: titles("games", "game", edit.shelf.games, 5, 26)?,
-        movies: titles("movies", "movie", edit.shelf.movies, 3, 26)?,
-        shows: titles("TV shows", "TV show", edit.shelf.shows, 3, 26)?,
-        books: titles("books", "book", edit.shelf.books, 3, 26)?,
+        games: titles("games", "game", edit.shelf.games)?,
+        movies: titles("movies", "movie", edit.shelf.movies)?,
+        shows: titles("TV shows", "TV show", edit.shelf.shows)?,
+        books: titles("books", "book", edit.shelf.books)?,
+        hobbies: titles("hobbies", "hobby", edit.shelf.hobbies)?,
+        sports: titles("sports", "sport", edit.shelf.sports)?,
     };
+    let on_shelf = shelf.games.len()
+        + shelf.movies.len()
+        + shelf.shows.len()
+        + shelf.books.len()
+        + shelf.hobbies.len()
+        + shelf.sports.len();
+    if on_shelf > ON_SHELF {
+        return Err(Error::invalid(format!(
+            "Your shelf has room for {ON_SHELF} things. Take some off first."
+        )));
+    }
 
     let mut tx = app.db.begin().await?;
     sqlx::query(
         "update profiles set name = $2, gender = $3, interested_in = $4, looking_for = $5, city = $6, bio = $7,
-             platforms = $8, hobbies = $9, pets = $10, kids = $11, drinking = $12, theme = $13, lat = $14, lon = $15,
-             shelf = $16, updated_at = now()
+             platforms = $8, pets = $9, kids = $10, drinking = $11, theme = $12, lat = $13, lon = $14,
+             shelf = $15, updated_at = now()
          where user_id = $1",
     )
     .bind(me)
@@ -196,7 +211,6 @@ pub async fn save(
     .bind(city.name)
     .bind(bio)
     .bind(choices(edit.platforms, PLATFORMS)?)
-    .bind(hobbies)
     .bind(choice(edit.pets, PETS)?)
     .bind(choice(edit.kids, KIDS)?)
     .bind(choice(edit.drinking, DRINKING)?)
@@ -237,16 +251,10 @@ fn not_listed() -> Error {
 }
 
 /// Free text such as game names, without empty ones and repeats.
-fn titles(
-    label: &str,
-    one: &str,
-    list: Vec<String>,
-    max: usize,
-    length: usize,
-) -> Result<Vec<String>> {
+fn titles(label: &str, one: &str, list: Vec<String>) -> Result<Vec<String>> {
     let mut kept: Vec<String> = vec![];
     for title in list.iter().take(50) {
-        let title = text::line(one, title, length)?;
+        let title = text::line(one, title, 26)?;
         if !title.is_empty()
             && !kept
                 .iter()
@@ -255,8 +263,10 @@ fn titles(
             kept.push(title);
         }
     }
-    if kept.len() > max {
-        return Err(Error::invalid(format!("You can pick up to {max} {label}.")));
+    if kept.len() > OF_A_KIND {
+        return Err(Error::invalid(format!(
+            "You can pick up to {OF_A_KIND} {label}."
+        )));
     }
     Ok(kept)
 }
@@ -293,7 +303,7 @@ enum Messages {
 /// Everything is optional, and people have to match all of it.
 #[derive(Deserialize)]
 pub struct Search {
-    /// Every word has to be somewhere in their name, city, hobbies or shelf.
+    /// Every word has to be somewhere in their name, city or shelf.
     #[serde(default)]
     q: String,
     /// Any of these.

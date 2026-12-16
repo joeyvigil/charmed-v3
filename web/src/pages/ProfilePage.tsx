@@ -72,12 +72,6 @@ export function ProfileView({ p, above }: { p: Profile; above: ReactNode }) {
             {p.bio && <p className="bio">{p.bio}</p>}
             <Shelf p={p} />
             {(playText(p, me) || love) && <p className="shared">{playText(p, me)}{love && <><br />{love}</>}</p>}
-            {p.hobbies.length > 0 && (
-              <section>
-                <h2>Hobbies</h2>
-                <ul className="tags">{p.hobbies.map((h) => <li key={h}>{h}</li>)}</ul>
-              </section>
-            )}
             {facts.length > 0 && <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
           </div>
         </div>

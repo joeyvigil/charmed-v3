@@ -137,7 +137,7 @@ export function Privacy() {
         <li><b>Your account:</b> email address, password, birthday and settings such as Appearance. We store your password only as a scrambled hash,
           so nobody can read it, including us.</li>
         <li><b>Your profile:</b> first name, gender, city, bio, what you're looking for, who you're interested in,
-          platforms, hobbies, pets, kids, drinking, your shelf of favorites and your profile theme.</li>
+          platforms, pets, kids, drinking, your shelf of favorites, hobbies and sports, and your profile theme.</li>
         <li><b>Photos:</b> up to six.</li>
         <li><b>Messages</b> you send and receive, and the people you block or report.</li>
       </ul>

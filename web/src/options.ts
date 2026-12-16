@@ -10,21 +10,17 @@ export const KIDS = ["Have kids", "Want kids", "Don't want kids", "Open to kids"
 export const DRINKING = ["Never", "Sometimes", "Often", "Sober"];
 
 export const MAX_PHOTOS = 6;
-export const MAX_HOBBIES = 10;
-export const SHELF_LIMIT: Record<Kind, number> = { games: 5, movies: 3, shows: 3, books: 3 };
+/** On the shelf: this many of each kind, and of all kinds together. */
+export const OF_A_KIND = 5;
+export const ON_SHELF = 20;
 
-// Only suggestions: people can type in anything.
-export const HOBBIES = [
-  "Hiking", "Cooking", "Baking", "Reading", "Live music", "Making music", "Drawing", "Photography", "Gardening",
-  "Climbing", "Cosplay", "Movies", "Travel", "Fitness",
-];
+// Only suggestions: people can type in anything. The first eight show before they do.
 export const TITLES: Record<Kind, string[]> = {
   games: [
-    // The first ones show before anyone types, so they're a bit of everything.
-    "Stardew Valley", "Catan", "Basketball", "Mario Kart", "D&D", "Pickleball", "Hades", "Chess", "Baldur's Gate 3", "Overcooked",
-    "Apex Legends", "Animal Crossing", "Balatro", "Bowling", "Celeste", "Darts", "Disc golf", "Elden Ring", "Final Fantasy XIV",
-    "Football", "Fortnite", "Golf", "It Takes Two", "League of Legends", "Minecraft", "Poker", "Pool", "Rocket League", "Soccer",
-    "Softball", "Tennis", "The Sims 4", "Ticket to Ride", "Trivia", "Valorant", "Volleyball", "Wingspan", "Zelda",
+    "Stardew Valley", "Hades", "Catan", "Baldur's Gate 3", "Mario Kart", "Chess", "Overcooked", "D&D", "Apex Legends",
+    "Animal Crossing", "Balatro", "Bowling", "Celeste", "Darts", "Elden Ring", "Final Fantasy XIV", "Fortnite", "It Takes Two",
+    "League of Legends", "Minecraft", "Poker", "Pool", "Rocket League", "The Sims 4", "Ticket to Ride", "Trivia", "Valorant",
+    "Wingspan", "Zelda",
   ],
   movies: [
     "Spirited Away", "Arrival", "Knives Out", "Dune", "Parasite", "The Princess Bride", "Paddington 2", "Ratatouille", "Clueless",
@@ -37,5 +33,13 @@ export const TITLES: Record<Kind, string[]> = {
   books: [
     "Project Hail Mary", "Piranesi", "Dune", "The Hobbit", "Circe", "Babel", "Emma", "The Secret History", "Beach Read", "Nimona",
     "Mort", "Kitchen Confidential",
+  ],
+  hobbies: [
+    "Hiking", "Cooking", "Live music", "Baking", "Photography", "Gardening", "Drawing", "Travel", "Camping", "Coffee", "Cosplay",
+    "Crafts", "Dancing", "Karaoke", "Making music", "Painting minis", "Thrifting", "Volunteering", "Writing",
+  ],
+  sports: [
+    "Basketball", "Soccer", "Running", "Pickleball", "Climbing", "Tennis", "Football", "Cycling", "Baseball", "Disc golf",
+    "Golf", "Hockey", "Martial arts", "Skating", "Skiing", "Softball", "Surfing", "Swimming", "Volleyball", "Yoga",
   ],
 };

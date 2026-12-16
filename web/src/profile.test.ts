@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Profile } from "./api";
-import { goalText, list, loveText, playText, spines, themeOf } from "./profile";
+import { goalText, list, loveText, playText, shortText, spines, themeOf } from "./profile";
 import themes from "./themes.json";
 import { contrast } from "./contrast";
 
 const person = (id: string, shelf: Partial<Profile["shelf"]> = {}, more: Partial<Profile> = {}): Profile => ({
-  id, name: id, age: 30, gender: null, city: "", bio: "", looking_for: [], platforms: [], hobbies: [],
-  pets: null, kids: null, drinking: null, theme: "Charmed", photos: [], miles: null, shelf: { games: [], movies: [], shows: [], books: [], ...shelf }, ...more,
+  id, name: id, age: 30, gender: null, city: "", bio: "", looking_for: [], platforms: [],
+  pets: null, kids: null, drinking: null, theme: "Charmed", photos: [], miles: null, shelf: { games: [], movies: [], shows: [], books: [], hobbies: [], sports: [], ...shelf }, ...more,
 });
 
 describe("themes", () => {
@@ -35,6 +35,14 @@ describe("what two people share", () => {
     expect(playText(them, me)).toBe("You both play Catan");
     expect(loveText(them, me)).toBe("");
     expect(loveText(person("x", { books: ["Dune"] }), me)).toBe("You both love Dune");
+  });
+  it("picks one line for a search result", () => {
+    const i = person("me", { games: ["Hades"], hobbies: ["Hiking"], sports: ["Tennis"] });
+    expect(shortText(person("a", { games: ["Hades"], sports: ["Tennis"] }), i)).toBe("You both play Hades");
+    expect(shortText(person("b", { games: ["Catan"], hobbies: ["Hiking"], sports: ["Tennis"] }), i)).toBe("You both love Hiking and Tennis");
+    expect(shortText(person("c", { games: ["Catan"], sports: ["Golf"] }), i)).toBe("Plays Catan");
+    expect(shortText(person("d", { hobbies: ["Baking"], sports: ["Golf"] }), i)).toBe("Into Golf and Baking");
+    expect(shortText(person("e"), i)).toBe("");
   });
   it("doesn't compare you with yourself", () => {
     expect(playText(me, me)).toBe("Plays Hades and Catan");

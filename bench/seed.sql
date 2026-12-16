@@ -47,7 +47,7 @@ insert into users (id, email, password_hash, email_verified_at, created_at)
 select id, 'bench' || n || '@bench.invalid', 'none', now(), joined from m;
 
 insert into profiles (user_id, name, birthdate, gender, interested_in, looking_for, city, lat, lon, bio, platforms,
-                      hobbies, pets, kids, drinking, theme, joined)
+                      pets, kids, drinking, theme, joined)
 select m.id,
        w.names[1 + floor(random() * array_length(w.names, 1))::int],
        current_date - (365.25 * (18 + random() * 37))::int,
@@ -59,10 +59,10 @@ select m.id,
        'Mostly cozy games, sometimes a souls game when I want to suffer. Looking for someone to play co-op with.',
        (case m.r3 when 0 then '{PC}' when 1 then '{Switch,PC}' when 2 then '{PlayStation}' when 3 then '{Xbox,PC}'
                   else '{Mobile}' end)::text[],
-       '{Cooking,Hiking}', 'Cat', 'Not sure', 'Sometimes', 'Charmed', m.joined
+       'Cat', 'Not sure', 'Sometimes', 'Charmed', m.joined
 from m join places pl on pl.i = m.place cross join words w;
 
-update profiles p set shelf = t.shelf
+update profiles p set shelf = t.shelf || '{"hobbies": ["Cooking", "Hiking"]}'
 from m
 cross join lateral (
     select jsonb_object_agg(kind, titles) as shelf from (

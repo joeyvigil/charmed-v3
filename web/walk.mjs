@@ -114,7 +114,10 @@ try {
     await button("Add “My Own Game”").click();
     await button("Books").click();
     await button("Piranesi").click();
+    await button("Hobbies").click();
     await button("Hiking").click();
+    await button("Sports").click();
+    await button("Tennis").click();
     await button("Nord").click();
     await look("edit");
     await button("Preview").click();
@@ -142,7 +145,7 @@ try {
     await page.goto(SITE);
     await page.locator("select").fill("any");
     await see("people");
-    // Theo is the only sample person with this hobby, and is in Indianapolis.
+    // Theo is the only sample person who does this, and is in Indianapolis.
     await page.locator("input[type=search]").fill("running");
     await see("1 person");
     await page.locator(".people li a").click();

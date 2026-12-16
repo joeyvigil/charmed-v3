@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useBlocker, useNavigate } from "react-router";
 import { ApiError, get, type Kind, type Me, messageOf, photoUrl, post, put, remove } from "../api";
-import { DRINKING, GENDER_NAMES, GENDERS, GOALS, HOBBIES, KIDS, MAX_HOBBIES, MAX_PHOTOS, PETS, PLATFORMS, SHELF_LIMIT, TITLES } from "../options";
+import { DRINKING, GENDER_NAMES, GENDERS, GOALS, KIDS, MAX_PHOTOS, OF_A_KIND, ON_SHELF, PETS, PLATFORMS, TITLES } from "../options";
 import { KINDS, spines, themeOf } from "../profile";
 import { useMe, useSession } from "../session";
 import { shrink } from "../shrink";
@@ -102,7 +102,6 @@ export function EditProfile() {
               <Choices label="Interested in" options={GENDERS} names={GENDER_NAMES} value={draft.interested_in} onChange={(interested_in) => change({ interested_in })} />
               <p className="small">Only you can see who you're interested in.</p>
             </Section>
-            <HobbyEditor value={draft.hobbies} onChange={(hobbies) => change({ hobbies })} />
           </div>
           <div>
             <ShelfEditor shelf={draft.shelf} theme={draft.theme} onChange={(shelf) => change({ shelf })} />
@@ -199,47 +198,21 @@ function Choices({ label, options, value, onChange, names = {} }: {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-function HobbyEditor({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const [text, setText] = useState("");
-  const full = value.length >= MAX_HOBBIES;
-  function add() {
-    const hobby = text.trim();
-    // Typing one that's in the list picks it, with the list's spelling.
-    if (hobby && !full && !value.some((v) => same(v, hobby))) onChange([...value, HOBBIES.find((h) => same(h, hobby)) ?? hobby]);
-    setText("");
-  }
-  return (
-    <Section title="Hobbies">
-      <div className="chips" role="group" aria-label="Hobbies">
-        {[...HOBBIES, ...value.filter((v) => !HOBBIES.includes(v))].map((h) => {
-          const on = value.includes(h);
-          return <Chip key={h} on={on} onClick={() => (on ? onChange(value.filter((v) => v !== h)) : !full && onChange([...value, h]))}>{h}</Chip>;
-        })}
-      </div>
-      {full ? <p className="hint">That's all {MAX_HOBBIES}. Tap one to swap it.</p> : (
-        <form className="add" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <input aria-label="Add your own hobby" placeholder="Add your own" maxLength={24} value={text} onChange={(e) => setText(e.target.value)} />
-          <button className="secondary" disabled={!text.trim()}>Add</button>
-        </form>
-      )}
-    </Section>
-  );
-}
-
 function ShelfEditor({ shelf, theme, onChange }: { shelf: Me["shelf"]; theme: string; onChange: (v: Me["shelf"]) => void }) {
   const [kind, setKind] = useState<Kind>("games");
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const one = { games: "game", movies: "movie", shows: "TV show", books: "book" };
+  const one = { games: "game", movies: "movie", shows: "TV show", books: "book", hobbies: "hobby", sports: "sport" };
   const mine = shelf[kind];
-  const limit = SHELF_LIMIT[kind];
+  const total = KINDS.reduce((n, k) => n + shelf[k.id].length, 0);
+  const full = total >= ON_SHELF;
   const query = text.trim();
   const matches = TITLES[kind].filter((t) => !mine.includes(t) && t.toLowerCase().includes(query.toLowerCase())).slice(0, 8);
   const canAddOwn = query && ![...TITLES[kind], ...mine].some((t) => same(t, query));
 
   const choose = (k: Kind) => { setKind(k); setText(""); };
   function add(title: string) {
-    if (mine.length < limit) onChange({ ...shelf, [kind]: [...mine, title] });
+    if (mine.length < OF_A_KIND && !full) onChange({ ...shelf, [kind]: [...mine, title] });
     setText("");
     input.current?.focus();
   }
@@ -249,7 +222,6 @@ function ShelfEditor({ shelf, theme, onChange }: { shelf: Me["shelf"]; theme: st
         <div className="shelf">
           {KINDS.map((k, i) => {
             const before = KINDS.slice(0, i).reduce((n, x) => n + shelf[x.id].length, 0);
-            const empty = SHELF_LIMIT[k.id] - shelf[k.id].length;
             return (
               <div key={k.id}>
                 <ul aria-label={k.label}>
@@ -259,24 +231,24 @@ function ShelfEditor({ shelf, theme, onChange }: { shelf: Me["shelf"]; theme: st
                         onClick={() => onChange({ ...shelf, [k.id]: shelf[k.id].filter((t) => t !== s.title) })}>{s.title}</button>
                     </li>
                   ))}
-                  {Array.from({ length: empty }, (_, n) => (
-                    <li key={n}>
+                  {shelf[k.id].length < OF_A_KIND && !full && (
+                    <li>
                       <button type="button" className="spine empty" aria-label={`Empty spot: add a ${one[k.id]}`} style={{ height: k.height - 14 }}
-                        onClick={() => { choose(k.id); requestAnimationFrame(() => input.current?.focus()); }} />
+                        onClick={() => { choose(k.id); requestAnimationFrame(() => input.current?.focus()); }}>+</button>
                     </li>
-                  ))}
+                  )}
                 </ul>
-                <span>{k.label}, {shelf[k.id].length} of {SHELF_LIMIT[k.id]}</span>
+                <span>{k.label}{shelf[k.id].length > 0 && `, ${shelf[k.id].length} of ${OF_A_KIND}`}</span>
               </div>
             );
           })}
         </div>
       </div>
-      <p className="small">Tap something to take it off, or an empty spot to fill it.</p>
+      <p className="small">Up to {OF_A_KIND} of each and {ON_SHELF} in all. {total > 0 && `You have ${total}. `}Tap + to add something, or tap what's there to take it off.</p>
       <div className="chips" role="group" aria-label="Add to">
         {KINDS.map((k) => <Chip key={k.id} on={k.id === kind} onClick={() => choose(k.id)}>{k.label}</Chip>)}
       </div>
-      {mine.length >= limit ? <p className="hint">That's all {limit}. Take one off to swap it.</p> : (
+      {full || mine.length >= OF_A_KIND ? <p className="hint">That's all {full ? ON_SHELF : `${OF_A_KIND} ${KINDS.find((k) => k.id === kind)?.label}`}. Take one off to swap it.</p> : (
         <>
           <form className="add" onSubmit={(e) => { e.preventDefault(); const first = matches[0] ?? (canAddOwn ? query : ""); if (query && first) add(first); }}>
             <input ref={input} aria-label={`Find a ${one[kind]} to add`} placeholder={`Find a ${one[kind]} to add`} maxLength={26} value={text} onChange={(e) => setText(e.target.value)} />

@@ -21,6 +21,8 @@ export const KINDS: { id: Kind; label: string; height: number }[] = [
   { id: "movies", label: "Movies", height: 146 },
   { id: "shows", label: "TV shows", height: 136 },
   { id: "books", label: "Books", height: 154 },
+  { id: "hobbies", label: "Hobbies", height: 140 },
+  { id: "sports", label: "Sports", height: 158 },
 ];
 
 export type Spine = { title: string; bg: string; fg: string; height: number; size: number };
@@ -53,6 +55,13 @@ export function playText(p: Profile, me: Profile) {
 
 export function loveText(p: Profile, me: Profile) {
   if (p.id === me.id) return "";
-  const shared = (["movies", "shows", "books"] as const).flatMap((k) => p.shelf[k].filter((t) => me.shelf[k].includes(t)));
+  const shared = (["movies", "shows", "books", "hobbies", "sports"] as const).flatMap((k) => p.shelf[k].filter((t) => me.shelf[k].includes(t)));
   return shared.length ? `You both love ${list([...new Set(shared)])}` : "";
+}
+
+/** One line for a search result: what you share if there is anything, games first, or else what they play. */
+export function shortText(p: Profile, me: Profile) {
+  const play = playText(p, me);
+  const { hobbies, sports } = p.shelf;
+  return (play.startsWith("You both") ? play : loveText(p, me) || play) || (hobbies.length + sports.length ? `Into ${list([...sports, ...hobbies])}` : "");
 }

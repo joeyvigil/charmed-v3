@@ -185,7 +185,7 @@ async fn sign_up_confirm_and_log_in(db: PgPool) {
     assert!(me.body["age"].as_i64().unwrap() >= 31);
     assert_eq!(
         me.body["shelf"],
-        json!({ "games": [], "movies": [], "shows": [], "books": [] })
+        json!({ "games": [], "movies": [], "shows": [], "books": [], "hobbies": [], "sports": [] })
     );
     assert!(
         !me.body.to_string().contains("1995"),
@@ -510,9 +510,9 @@ async fn deleting_a_user_deletes_everything_about_them(db: PgPool) {
 fn edit() -> Value {
     json!({
         "name": "Sam", "gender": "Nonbinary", "interested_in": ["Man", "Woman"], "looking_for": ["Friends", "Dating"],
-        "city": "Austin, TX", "bio": "One.\n\nTwo.", "platforms": ["PC"], "hobbies": ["Hiking"], "pets": "Cat",
+        "city": "Austin, TX", "bio": "One.\n\nTwo.", "platforms": ["PC"], "pets": "Cat",
         "kids": null, "drinking": null, "theme": "Nord",
-        "shelf": { "games": ["Hades", "Catan"], "movies": ["Dune"], "shows": [], "books": ["Dune"] }
+        "shelf": { "games": ["Hades", "Catan"], "movies": ["Dune"], "shows": [], "books": ["Dune"], "hobbies": ["Hiking"], "sports": [] }
     })
 }
 
@@ -574,14 +574,15 @@ async fn editing_checks_everything(db: PgPool) {
         ("/gender", json!("Wizard")),
         ("/bio", json!("x".repeat(1001))),
         ("/bio", json!("you r.e.t.a.r.d")),
-        (
-            "/hobbies",
-            json!((0..11).map(|i| format!("Hobby {i}")).collect::<Vec<_>>()),
-        ),
         ("/shelf/games", json!(["a", "b", "c", "d", "e", "f"])),
-        ("/shelf/movies", json!(["a", "b", "c", "d"])),
+        ("/shelf/sports", json!(["a", "b", "c", "d", "e", "f"])),
         ("/shelf/books", json!(["x".repeat(27)])),
         ("/shelf", json!("none")),
+        // Five of each is fine, but not of everything.
+        ("/shelf", {
+            let five = json!(["a", "b", "c", "d", "e"]);
+            json!({ "games": five, "movies": five, "shows": five, "books": five, "hobbies": ["f"] })
+        }),
     ] {
         let mut body = edit();
         *body.pointer_mut(path).unwrap() = value;
@@ -792,7 +793,7 @@ async fn searching(db: PgPool) {
         |games: Value| json!({ "games": games, "movies": [], "shows": [], "books": ["Piranesi"] });
     add(&site, "Far", "Seattle, WA", json!({ "gender": "Woman", "platforms": ["Switch"], "shelf": shelf(json!(["Pokémon Go", "Hades"])) })).await;
     add(&site, "Near", "plano tx", json!({ "gender": "Man", "looking_for": ["Dating"], "shelf": shelf(json!(["hades", "Catan"])) })).await;
-    add(&site, "Mid", "Austin, TX", json!({ "gender": null, "hobbies": ["Baking"], "shelf": shelf(json!(["Baldur’s Gate 3"])) })).await;
+    add(&site, "Mid", "Austin, TX", json!({ "gender": null, "shelf": { "games": ["Baldur’s Gate 3"], "hobbies": ["Baking"], "sports": ["Tennis"] } })).await;
     let sam = site.member("sam").await;
     for (name, age) in [("Far", 22), ("Near", 30), ("Mid", 45)] {
         sqlx::query("update profiles set birthdate = current_date - make_interval(years => $2, days => 9) where name = $1")
@@ -850,6 +851,8 @@ async fn searching(db: PgPool) {
         ("game=Hades", vec!["Near", "Far"]),
         ("game=Hades&game=Catan", vec!["Near"]),
         ("game=Hades&game=HADES", vec!["Near", "Far"]),
+        ("game=tennis", vec!["Mid"]),
+        ("game=baking", vec![]),
         ("q=near", vec!["Near"]),
         ("q=seattle", vec!["Far"]),
         ("q=pokemon", vec!["Far"]),
